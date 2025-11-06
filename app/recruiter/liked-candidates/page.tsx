@@ -36,49 +36,88 @@ export default function LikedCandidatesPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [isLoading, setIsLoading] = useState(true)
 
-  // Load liked candidates from localStorage
+  // Load liked candidates from MongoDB
   useEffect(() => {
-    setIsLoading(true)
-    const likedIds = JSON.parse(localStorage.getItem('likedCandidates') || '[]')
-    const likedData = JSON.parse(localStorage.getItem('likedCandidatesData') || '{}')
-    
-    const candidates = likedIds
-      .map((id: string) => likedData[id])
-      .filter((candidate: MatchedCandidate) => candidate !== undefined)
-    
-    setLikedCandidates(candidates)
-    setIsLoading(false)
+    fetchLikedCandidates()
   }, [])
+  
+  const fetchLikedCandidates = async () => {
+    setIsLoading(true)
+    try {
+      const response = await fetch('/api/liked-candidates')
+      if (response.ok) {
+        const data = await response.json()
+        setLikedCandidates(data.candidates)
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to load liked candidates",
+          variant: "destructive"
+        })
+      }
+    } catch (error) {
+      console.error('Error fetching liked candidates:', error)
+      toast({
+        title: "Error",
+        description: "Failed to load liked candidates",
+        variant: "destructive"
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   // Remove candidate from liked list
-  const handleRemoveLiked = (candidateEmail: string) => {
-    const likedIds = new Set(JSON.parse(localStorage.getItem('likedCandidates') || '[]'))
-    likedIds.delete(candidateEmail)
-    localStorage.setItem('likedCandidates', JSON.stringify(Array.from(likedIds)))
-    
-    const likedData = JSON.parse(localStorage.getItem('likedCandidatesData') || '{}')
-    delete likedData[candidateEmail]
-    localStorage.setItem('likedCandidatesData', JSON.stringify(likedData))
-    
-    setLikedCandidates(prev => prev.filter(c => c.email !== candidateEmail))
-    
-    toast({
-      title: "Removed from liked",
-      description: "Candidate removed from your liked list"
-    })
+  const handleRemoveLiked = async (candidateEmail: string) => {
+    try {
+      const response = await fetch(`/api/liked-candidates?email=${encodeURIComponent(candidateEmail)}`, {
+        method: 'DELETE',
+      })
+      
+      if (response.ok) {
+        setLikedCandidates(prev => prev.filter(c => c.email !== candidateEmail))
+        
+        toast({
+          title: "Removed from liked",
+          description: "Candidate removed from your liked list"
+        })
+      } else {
+        throw new Error('Failed to remove candidate')
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to remove candidate",
+        variant: "destructive"
+      })
+    }
   }
 
   // Clear all liked candidates
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     if (confirm('Are you sure you want to remove all liked candidates?')) {
-      localStorage.setItem('likedCandidates', JSON.stringify([]))
-      localStorage.setItem('likedCandidatesData', JSON.stringify({}))
-      setLikedCandidates([])
-      
-      toast({
-        title: "Cleared",
-        description: "All liked candidates have been removed"
-      })
+      try {
+        const response = await fetch('/api/liked-candidates?clearAll=true', {
+          method: 'DELETE',
+        })
+        
+        if (response.ok) {
+          setLikedCandidates([])
+          
+          toast({
+            title: "Cleared",
+            description: "All liked candidates have been removed"
+          })
+        } else {
+          throw new Error('Failed to clear candidates')
+        }
+      } catch (error) {
+        toast({
+          title: "Error",
+          description: "Failed to clear liked candidates",
+          variant: "destructive"
+        })
+      }
     }
   }
 

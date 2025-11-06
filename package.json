@@ -6,7 +6,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
-    "start": "next start"
+    "start": "next start",
+    "setup:db": "node scripts/setup-liked-candidates-indexes.js"
   },
   "dependencies": {
     "@auth/mongodb-adapter": "^3.11.1",

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -57,14 +57,26 @@ export default function MatchingPage() {
   const [minCulturalAlignment, setMinCulturalAlignment] = useState<number | undefined>()
   const [sentimentFilter, setSentimentFilter] = useState<"Positive" | "Neutral" | "Negative" | undefined>()
   
-  // Liked candidates - stored in localStorage
-  const [likedCandidates, setLikedCandidates] = useState<Set<string>>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('likedCandidates')
-      return saved ? new Set(JSON.parse(saved)) : new Set()
+  // Liked candidates - stored in MongoDB
+  const [likedCandidates, setLikedCandidates] = useState<Set<string>>(new Set())
+  
+  // Load liked candidates from MongoDB
+  useEffect(() => {
+    fetchLikedCandidates()
+  }, [])
+  
+  const fetchLikedCandidates = async () => {
+    try {
+      const response = await fetch('/api/liked-candidates')
+      if (response.ok) {
+        const data = await response.json()
+        const likedEmails = new Set<string>(data.candidates.map((c: any) => c.email))
+        setLikedCandidates(likedEmails)
+      }
+    } catch (error) {
+      console.error('Error fetching liked candidates:', error)
     }
-    return new Set()
-  })
+  }
 
   // Handle API call to match resumes
   const handleMatchResumes = async () => {
@@ -125,31 +137,60 @@ export default function MatchingPage() {
   }
   
   // Toggle like/unlike candidate
-  const toggleLikeCandidate = (candidate: MatchedCandidate) => {
-    const newLiked = new Set(likedCandidates)
-    const candidateId = candidate.email // Using email as unique identifier
+  const toggleLikeCandidate = async (candidate: MatchedCandidate) => {
+    const candidateEmail = candidate.email
+    const isLiked = likedCandidates.has(candidateEmail)
     
-    if (newLiked.has(candidateId)) {
-      newLiked.delete(candidateId)
+    try {
+      if (isLiked) {
+        // Unlike candidate
+        const response = await fetch(`/api/liked-candidates?email=${encodeURIComponent(candidateEmail)}`, {
+          method: 'DELETE',
+        })
+        
+        if (response.ok) {
+          const newLiked = new Set(likedCandidates)
+          newLiked.delete(candidateEmail)
+          setLikedCandidates(newLiked)
+          
+          toast({
+            title: "Removed from liked",
+            description: `${candidate.name} removed from your liked candidates`
+          })
+        } else {
+          throw new Error('Failed to remove candidate')
+        }
+      } else {
+        // Like candidate
+        const response = await fetch('/api/liked-candidates', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ candidate }),
+        })
+        
+        if (response.ok) {
+          const newLiked = new Set(likedCandidates)
+          newLiked.add(candidateEmail)
+          setLikedCandidates(newLiked)
+          
+          toast({
+            title: "Added to liked",
+            description: `${candidate.name} added to your liked candidates`
+          })
+        } else {
+          const error = await response.json()
+          throw new Error(error.error || 'Failed to like candidate')
+        }
+      }
+    } catch (error) {
       toast({
-        title: "Removed from liked",
-        description: `${candidate.name} removed from your liked candidates`
-      })
-    } else {
-      newLiked.add(candidateId)
-      // Save full candidate data to localStorage
-      const likedData = JSON.parse(localStorage.getItem('likedCandidatesData') || '{}')
-      likedData[candidateId] = candidate
-      localStorage.setItem('likedCandidatesData', JSON.stringify(likedData))
-      
-      toast({
-        title: "Added to liked",
-        description: `${candidate.name} added to your liked candidates`
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to update liked status",
+        variant: "destructive"
       })
     }
-    
-    setLikedCandidates(newLiked)
-    localStorage.setItem('likedCandidates', JSON.stringify(Array.from(newLiked)))
   }
 
   const getMatchScoreDisplay = (score: number) => {
