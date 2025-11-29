@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import Link from "next/link"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
@@ -37,6 +38,7 @@ interface Job {
   postedDate: string
   applicants: number
   description: string
+  views?: number
 }
 
 export default function JobManagementPage() {
@@ -78,24 +80,69 @@ export default function JobManagementPage() {
   const fetchJobs = async () => {
     try {
       setIsLoading(true)
-      const response = await fetch(`/api/job-posting?posted_by=${encodeURIComponent(userEmail)}`)
+      console.log("=".repeat(60))
+      console.log("FETCHING JOBS FOR RECRUITER")
+      console.log("Current user email:", userEmail)
+      console.log("Session user email:", session?.user?.email)
+      console.log("Session object:", session)
+      const url = `/api/get-job-postings?recruiter_id=${encodeURIComponent(userEmail)}`
+      console.log("Fetching jobs from:", url)
+      console.log("=".repeat(60))
+      const response = await fetch(url)
+      console.log("Response status:", response.status)
       const data = await response.json()
+      console.log("Response data:", data)
+      console.log("Jobs array:", data.jobs)
       
       if (data.status === "success" && data.jobs) {
+        console.log("Processing", data.jobs.length, "jobs")
+        
         // Transform backend data to frontend format
-        const transformedJobs: Job[] = data.jobs.map((job: any) => ({
-          id: job.job_id || job.id,
-          title: job.job_role,
-          department: extractDepartment(job.job_description),
-          location: extractLocation(job.job_description) || "Remote",
-          type: extractEmploymentType(job.job_description) || "Full-time",
-          salary: extractSalary(job.job_description) || "Negotiable",
-          status: "Active",
-          postedDate: formatDate(job.posted_at),
-          applicants: 0,
-          description: job.job_description
-        }))
+        const transformedJobs: Job[] = data.jobs.map((job: any) => {
+          console.log("Processing job:", job)
+          return {
+            id: job.job_id || job.id,
+            title: job.job_role || "Untitled",
+            department: job.jd_category || extractDepartment(job.jd_description || ""),
+            location: job.location || extractLocation(job.jd_description || "") || "Remote",
+            type: job.employment_type ? job.employment_type.split('-').map((word: string) => word.charAt(0).toUpperCase() + word.slice(1)).join('-') : extractEmploymentType(job.jd_description || "") || "Full-time",
+            salary: job.compensation_range || extractSalary(job.jd_description || "") || "Negotiable",
+            status: job.job_status === "active" ? "Active" : "Closed",
+            postedDate: formatDate(job.posted_at || new Date().toISOString()),
+            applicants: 0,
+            description: job.jd_description || job.about_company || "No description available",
+            views: 0
+          }
+        })
+        console.log("Transformed jobs:", transformedJobs)
+        
+        // Fetch view counts for all jobs
+        const jobIds = transformedJobs.map(j => j.id)
+        if (jobIds.length > 0) {
+          try {
+            const viewsResponse = await fetch("/api/get-job-views", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ job_ids: jobIds })
+            })
+            const viewsData = await viewsResponse.json()
+            
+            if (viewsData.status === "success" && viewsData.view_counts) {
+              // Update jobs with view counts
+              transformedJobs.forEach(job => {
+                job.views = viewsData.view_counts[job.id] || 0
+              })
+            }
+          } catch (viewError) {
+            console.error("Error fetching view counts:", viewError)
+          }
+        }
+        console.log("Transformed jobs:", transformedJobs)
+        
         setJobs(transformedJobs)
+      } else {
+        console.warn("No jobs data or failed status:", data)
+        setJobs([])
       }
     } catch (error) {
       console.error("Error fetching jobs:", error)
@@ -175,8 +222,8 @@ export default function JobManagementPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           job_role: newJob.title,
-          job_description: enhancedDescription,
-          posted_by: userEmail,
+          jd_description: enhancedDescription,
+          recruiter_id: userEmail,
         }),
       })
       const payload = await res.json().catch(() => ({}))
@@ -196,12 +243,50 @@ export default function JobManagementPage() {
     }
   }
 
-  const handleDeleteJob = (jobId: string) => {
-    setJobs(jobs.filter(job => job.id !== jobId))
-    toast({
-      title: "Job deleted",
-      description: "The job posting has been removed."
-    })
+  const handleDeleteJob = async (jobId: string) => {
+    try {
+      console.log("Deleting job:", jobId)
+      
+      const requestBody = {
+        job_id: jobId,
+        job: {
+          job_status: "closed"
+        }
+      }
+      
+      console.log("Delete request body:", requestBody)
+      
+      // Update the job status to closed on the backend
+      const res = await fetch("/api/job-posting/edit", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      })
+      
+      console.log("Delete response status:", res.status)
+      
+      const payload = await res.json().catch(() => ({}))
+      console.log("Delete response payload:", payload)
+      
+      if (!res.ok) {
+        throw new Error(payload?.error || payload?.message || "Failed to delete job")
+      }
+
+      // Update local state to remove the job immediately (optimistic update)
+      setJobs(jobs.filter(job => job.id !== jobId))
+      
+      toast({
+        title: "Job deleted",
+        description: "The job posting has been removed."
+      })
+    } catch (e: any) {
+      console.error("Delete job error:", e)
+      toast({ 
+        title: "Failed to delete job", 
+        description: e?.message || "An error occurred while deleting the job", 
+        variant: "destructive" 
+      })
+    }
   }
 
   const handleEditClick = (job: Job) => {
@@ -228,15 +313,18 @@ export default function JobManagementPage() {
       if (editJob.type) enhancedDescription += `\nEmployment Type: ${editJob.type}`
       if (editJob.department) enhancedDescription += `\nDepartment: ${editJob.department}`
 
-      // Call backend API to update job
-      const res = await fetch(`/api/update-job/${editingJob.id}`, {
-        method: "POST",
+      // Call backend API to update job using new edit endpoint
+      const res = await fetch("/api/job-posting/edit", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          job_role: editJob.title,
-          job_description: enhancedDescription,
-          posted_by: userEmail,
-          // Include any other fields the backend expects
+          job_id: editingJob.id,
+          job: {
+            job_role: editJob.title,
+            jd_description: enhancedDescription,
+            location: editJob.location,
+            employment_type: editJob.type.toLowerCase(),
+          },
         }),
       })
       
@@ -291,16 +379,22 @@ export default function JobManagementPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Job Management</h1>
           <p className="text-sm sm:text-base text-gray-600">Create, manage, and track your job postings</p>
         </div>
-        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-          <DialogTrigger asChild>
-            <Button>
+        <Button asChild>
+          <Link href="/recruiter/jobs/create">
+            <Plus className="w-4 h-4 mr-2" />
+            Post New Job
+          </Link>
+        </Button>
+        <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog} style={{ display: 'none' }}>
+          <DialogTrigger asChild style={{ display: 'none' }}>
+            <Button style={{ display: 'none' }}>
               <Plus className="w-4 h-4 mr-2" />
-              Post New Job
+              Post New Job (Old)
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Create New Job Posting</DialogTitle>
+              <DialogTitle>Create New Job </DialogTitle>
             </DialogHeader>
             <div className="space-y-4 mt-4">
               <div className="grid grid-cols-2 gap-4">
@@ -521,7 +615,19 @@ export default function JobManagementPage() {
                 <p className="text-sm text-gray-600">Active Jobs</p>
                 <p className="text-2xl font-bold">{jobs.filter(j => j.status === "Active").length}</p>
               </div>
-              <Eye className="h-8 w-8 text-green-600" />
+              <Briefcase className="h-8 w-8 text-green-600" />
+            </div>
+          </CardContent>
+        </Card>
+        
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600">Total Views</p>
+                <p className="text-2xl font-bold">{jobs.reduce((sum, job) => sum + (job.views || 0), 0)}</p>
+              </div>
+              <Eye className="h-8 w-8 text-purple-600" />
             </div>
           </CardContent>
         </Card>
@@ -598,6 +704,10 @@ export default function JobManagementPage() {
                     <span className="flex items-center text-green-600">
                       <DollarSign className="w-4 h-4 mr-1" />
                       {job.salary}
+                    </span>
+                    <span className="flex items-center text-purple-600">
+                      <Eye className="w-4 h-4 mr-1" />
+                      {job.views || 0} views
                     </span>
                     <span className="flex items-center text-blue-600">
                       <Users className="w-4 h-4 mr-1" />

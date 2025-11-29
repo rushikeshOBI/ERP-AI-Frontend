@@ -79,9 +79,15 @@ export default function Navigation({ userRole, userName = "User", userEmail }: N
               {userRole === "candidate" && (
                 <>
                   <DropdownMenuItem className="cursor-pointer" asChild>
-                    <Link href="/candidate/profile">
+                    <Link href="/candidate/manage-profile">
                       <User className="mr-2 h-4 w-4" />
                       <span>Profile</span>
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="cursor-pointer" asChild>
+                    <Link href="/candidate/settings">
+                      <Settings className="mr-2 h-4 w-4" />
+                      <span>Settings</span>
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem className="cursor-pointer" asChild>
@@ -94,13 +100,17 @@ export default function Navigation({ userRole, userName = "User", userEmail }: N
               )}
               {userRole === "recruiter" && (
                 <>
-                  <DropdownMenuItem className="cursor-pointer">
-                    <User className="mr-2 h-4 w-4" />
-                    <span>Profile</span>
+                  <DropdownMenuItem className="cursor-pointer" asChild>
+                    <Link href="/recruiter/manage-profile">
+                      <User className="mr-2 h-4 w-4" />
+                      <span>Profile</span>
+                    </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="cursor-pointer">
-                    <Settings className="mr-2 h-4 w-4" />
-                    <span>Settings</span>
+                  <DropdownMenuItem className="cursor-pointer" asChild>
+                    <Link href="/recruiter/settings">
+                      <Settings className="mr-2 h-4 w-4" />
+                      <span>Settings</span>
+                    </Link>
                   </DropdownMenuItem>
                 </>
               )}

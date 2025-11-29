@@ -8,32 +8,60 @@ export async function POST(request: Request) {
   try {
     const body = await request.json()
     
-    // Validate required fields
-    if (!body.job_role || !body.job_description || !body.posted_by) {
+    // Validate all required fields per backend API spec
+    const requiredFields = [
+      'job_role',
+      'recruiter_id',
+      'industry',
+      'company_name',
+      'jd_category',
+      'location',
+      'location_type',
+      'compensation_range',
+      'employment_type',
+      'experience_range',
+      'experience_category'
+    ]
+    
+    const missingFields = requiredFields.filter(field => !body[field])
+    
+    if (missingFields.length > 0) {
       return NextResponse.json(
-        { error: "job_role, job_description, and posted_by are required" }, 
+        { 
+          error: `Missing required fields: ${missingFields.join(', ')}`,
+          required_fields: requiredFields
+        }, 
         { status: 400 }
       )
     }
 
-    // Build job data with all fields from API spec
+    // Build job data with all required fields
     const jobData: any = {
       job_role: body.job_role,
-      job_description: body.job_description,
-      posted_by: body.posted_by,
+      recruiter_id: body.recruiter_id,
+      industry: body.industry,
+      company_name: body.company_name,
+      jd_category: body.jd_category,
+      location: body.location,
+      location_type: body.location_type,
+      compensation_range: body.compensation_range,
+      employment_type: body.employment_type,
+      experience_range: body.experience_range,
+      experience_category: body.experience_category,
     }
 
     // Add optional fields if provided
-    if (body.industry) jobData.industry = body.industry
-    if (body.average_tenure_months !== undefined) jobData.average_tenure_months = body.average_tenure_months
-    if (body.retention_probability !== undefined) jobData.retention_probability = body.retention_probability
-    if (body.job_switch_frequency_per_year !== undefined) jobData.job_switch_frequency_per_year = body.job_switch_frequency_per_year
-    if (body.cultural_alignment_score !== undefined) jobData.cultural_alignment_score = body.cultural_alignment_score
-    if (body.overall_sentiment_score) jobData.overall_sentiment_score = body.overall_sentiment_score
+    if (body.jd_description) jobData.jd_description = body.jd_description
+    if (body.about_company) jobData.about_company = body.about_company
+    if (body.must_have_skills) jobData.must_have_skills = body.must_have_skills
+    if (body.nice_to_have_skills) jobData.nice_to_have_skills = body.nice_to_have_skills
+    if (body.score_filters) jobData.score_filters = body.score_filters
+    if (body.job_status) jobData.job_status = body.job_status
 
     const target = `${BASE_URL}/api/job-posting`
 
     console.log("Posting job to:", target)
+    console.log("Job data being sent:", JSON.stringify(jobData, null, 2))
 
     const upstream = await fetch(target, {
       method: "POST",
@@ -48,17 +76,23 @@ export async function POST(request: Request) {
       console.warn("Backend endpoint /api/job-posting not found (404). Using mock response.")
       // Return mock success response
       return NextResponse.json({
-        message: "Job posted successfully (local mock - backend endpoint not available)",
-        job_id: `mock-${Date.now()}`,
         status: "success",
+        message: "Job posting created successfully (local mock - backend endpoint not available)",
+        job_id: `mock-${Date.now()}`,
+        job: jobData,
         warning: "Backend /api/job-posting endpoint is not available. Contact backend team to enable it."
       }, { status: 200 })
     }
 
     const data = await upstream.json().catch(() => ({}))
     
+    console.log("Backend response status:", upstream.status)
+    console.log("Backend response data:", JSON.stringify(data, null, 2))
+    
     if (!upstream.ok) {
-      throw new Error(data.error || "Failed to post job")
+      const errorMsg = data.error || data.message || "Failed to post job"
+      console.error("Backend error:", errorMsg)
+      throw new Error(errorMsg)
     }
 
     return NextResponse.json(data, { status: upstream.status })
@@ -71,69 +105,5 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url)
-    const postedBy = searchParams.get("posted_by")
-    const role = searchParams.get("role") || ""
-    const limit = searchParams.get("limit") || "50"
-    const sortOrder = searchParams.get("sort_order") || "desc"
-
-    if (!postedBy) {
-      return NextResponse.json(
-        {
-          status: "error",
-          message: "'posted_by' is required."
-        },
-        { status: 400 }
-      )
-    }
-
-    const params = new URLSearchParams()
-    params.append("posted_by", postedBy)
-    if (role) params.append("role", role)
-    params.append("limit", limit)
-    params.append("sort_order", sortOrder)
-
-    const target = `${BASE_URL}/api/get-job-postings?${params.toString()}`
-    
-    console.log("Fetching jobs from:", target)
-
-    const upstream = await fetch(target, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-    })
-
-    const data = await upstream.json().catch(() => ({ status: "error", jobs: [] }))
-    
-    // Transform response to consistent format
-    if (data.status === "success") {
-      return NextResponse.json({ 
-        jobs: data.jobs || [],
-        count: data.count || 0,
-        status: "success"
-      }, { status: 200 })
-    } else {
-      return NextResponse.json({ 
-        jobs: [],
-        count: 0,
-        status: "error",
-        message: data.message
-      }, { status: 200 })
-    }
-  } catch (err: any) {
-    console.error("Error fetching jobs:", err)
-    // Return empty array as fallback
-    return NextResponse.json(
-      { 
-        jobs: [],
-        count: 0,
-        status: "error",
-        message: err?.message || "Failed to fetch jobs"
-      },
-      { status: 200 }
-    )
-  }
-}
+// GET handler removed - use /api/get-job-postings instead
+// This endpoint is now POST-only for creating job postings

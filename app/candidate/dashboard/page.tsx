@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +16,9 @@ import {
   MapPin,
   Building,
   Calendar,
-  Info
+  Info,
+  Loader2,
+  Sparkles
 } from "lucide-react"
 import Link from "next/link"
 import { useSession } from "next-auth/react"
@@ -72,10 +75,68 @@ const jobRecommendations = [
 
 export default function CandidateDashboard() {
   const { data: session } = useSession()
+  const [recommendations, setRecommendations] = useState<any[]>([])
+  const [isLoadingRecs, setIsLoadingRecs] = useState(false)
+  const [hasResume, setHasResume] = useState(false)
+  const [isLoadingResume, setIsLoadingResume] = useState(true)
   
   // Use actual user data if available, fallback to mock data
   const displayName = session?.user?.name || candidateProfile.name
   const displayProfile = candidateProfile
+  const userEmail = session?.user?.email
+
+  // Check if user has uploaded resume
+  useEffect(() => {
+    if (userEmail) {
+      checkResume()
+    }
+  }, [userEmail])
+
+  // Fetch AI-powered recommendations
+  useEffect(() => {
+    if (userEmail) {
+      fetchRecommendations()
+    }
+  }, [userEmail])
+
+  const checkResume = async () => {
+    try {
+      setIsLoadingResume(true)
+      const response = await fetch(`/api/candidate/resume?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      
+      if (response.ok && data.hasResume) {
+        setHasResume(true)
+      } else {
+        setHasResume(false)
+      }
+    } catch (error) {
+      console.error("Error checking resume:", error)
+      setHasResume(false)
+    } finally {
+      setIsLoadingResume(false)
+    }
+  }
+
+  const fetchRecommendations = async () => {
+    try {
+      setIsLoadingRecs(true)
+      const response = await fetch(`/api/recommend-jobs?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      
+      if (data.status === "success" && data.recommendations) {
+        setRecommendations(data.recommendations.slice(0, 3)) // Show top 3
+      } else {
+        // Fallback to mock data
+        setRecommendations(jobRecommendations)
+      }
+    } catch (error) {
+      console.error("Error fetching recommendations:", error)
+      setRecommendations(jobRecommendations) // Fallback to mock data
+    } finally {
+      setIsLoadingRecs(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -88,13 +149,24 @@ export default function CandidateDashboard() {
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:space-x-3 sm:space-y-0">
           <Link href="/candidate/upload" className="w-full sm:w-auto">
-            <Button className="w-full sm:w-auto">
+            <Button className="w-full sm:w-auto" disabled={isLoadingResume}>
               <Upload className="w-4 h-4 mr-2" />
-              <span className="hidden sm:inline">Upload Resume</span>
-              <span className="sm:hidden">Upload</span>
+              {isLoadingResume ? (
+                <span>Loading...</span>
+              ) : hasResume ? (
+                <>
+                  <span className="hidden sm:inline">Update Resume</span>
+                  <span className="sm:hidden">Update</span>
+                </>
+              ) : (
+                <>
+                  <span className="hidden sm:inline">Upload Resume</span>
+                  <span className="sm:hidden">Upload</span>
+                </>
+              )}
             </Button>
           </Link>
-          <Link href="/candidate/jobs" className="w-full sm:w-auto">
+          <Link href="/candidate/browse-jobs" className="w-full sm:w-auto">
             <Button variant="outline" className="w-full sm:w-auto">
               <Search className="w-4 h-4 mr-2" />
               <span className="hidden sm:inline">Browse Jobs</span>
@@ -122,65 +194,113 @@ export default function CandidateDashboard() {
 
       {/* Job Recommendations */}
       <Card>
-        <CardHeader>
-          <CardTitle>Recommended Jobs</CardTitle>
-          <p className="text-sm text-gray-600">Based on your profile and preferences</p>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-purple-600" />
+              AI-Powered Job Recommendations
+            </CardTitle>
+            <p className="text-sm text-gray-600">Personalized matches based on your skills and experience</p>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {jobRecommendations.map((job) => (
-            <div key={job.id} className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
+          {isLoadingRecs ? (
+            <div className="text-center py-8">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-purple-600" />
+              <p className="text-sm text-gray-600">Finding your perfect matches...</p>
+            </div>
+          ) : recommendations.length > 0 ? (
+            recommendations.map((job, index) => (
+            <div key={job.job_role || job.title || index} className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
               <div className="flex justify-between items-start mb-2">
                 <div className="flex-1">
-                  <h3 className="font-semibold text-lg">{job.title}</h3>
+                  <h3 className="font-semibold text-lg">{job.job_role || job.title}</h3>
                   <div className="flex items-center text-gray-600 text-sm mt-1">
-                    <Building className="w-4 h-4 mr-1" />
-                    {job.company}
-                    <MapPin className="w-4 h-4 ml-3 mr-1" />
-                    {job.location}
+                    {job.company && (
+                      <>
+                        <Building className="w-4 h-4 mr-1" />
+                        {job.company}
+                      </>
+                    )}
+                    {job.location && (
+                      <>
+                        <MapPin className="w-4 h-4 ml-3 mr-1" />
+                        {job.location}
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="flex items-center">
-                    {/* <Star className="w-4 h-4 text-yellow-500 mr-1" /> */}
-                    {/* <span className="font-semibold">{job.matchScore}% match</span> */}
-                  </div>
-                  <Badge variant="secondary" className="mt-1">
-                    {job.type}
-                  </Badge>
+                  {job.match_score && (
+                    <div className="flex items-center gap-1">
+                      <Star className="w-4 h-4 text-yellow-500" fill="currentColor" />
+                      <span className="font-semibold text-purple-700">{Math.round(job.match_score * 100)}%</span>
+                    </div>
+                  )}
+                  {(job.type || job.employment_type) && (
+                    <Badge variant="secondary" className="mt-1">
+                      {job.type || job.employment_type}
+                    </Badge>
+                  )}
                 </div>
               </div>
               
-              <p className="text-gray-700 font-medium">{job.salary}</p>
+              {job.salary && (
+                <p className="text-gray-700 font-medium">{job.salary}</p>
+              )}
               
-              <div className="flex flex-wrap gap-2 mt-2">
-                {job.skills.map((skill) => (
-                  <Badge key={skill} variant="outline" className="text-xs">
-                    {skill}
-                  </Badge>
-                ))}
-              </div>
+              {job.skills && job.skills.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {job.skills.map((skill: string, i: number) => (
+                    <Badge key={i} variant="outline" className="text-xs">
+                      {skill}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              
+              {job.match_score && (
+                <div className="mt-3 p-2 bg-purple-50 border border-purple-200 rounded text-xs">
+                  <div className="flex items-center gap-3">
+                    {job.role_similarity !== undefined && (
+                      <span className="text-gray-700">Role: {Math.round(job.role_similarity * 100)}%</span>
+                    )}
+                    {job.skill_score !== undefined && (
+                      <span className="text-gray-700">Skills: {Math.round(job.skill_score * 100)}%</span>
+                    )}
+                    {job.exp_score !== undefined && (
+                      <span className="text-gray-700">Experience: {Math.round(job.exp_score * 100)}%</span>
+                    )}
+                  </div>
+                </div>
+              )}
               
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mt-3 gap-2">
-                <span className="text-xs text-gray-500">{job.postedDate}</span>
+                {job.postedDate && (
+                  <span className="text-xs text-gray-500">{job.postedDate}</span>
+                )}
                 <div className="flex gap-2">
-                  <Link href={`/candidate/job-details/${job.id}`}>
-                    <Button size="sm" variant="outline" className="flex-1 sm:flex-none">
-                      <span className="hidden sm:inline">View Details</span>
-                      <span className="sm:hidden">View</span>
-                    </Button>
-                  </Link>
-                  <Link href={`/candidate/apply/${job.id}`}>
-                    <Button size="sm" className="flex-1 sm:flex-none">
-                      Apply Now
-                    </Button>
-                  </Link>
+                  <Button size="sm" variant="outline" className="flex-1 sm:flex-none">
+                    <span className="hidden sm:inline">View Details</span>
+                    <span className="sm:hidden">View</span>
+                  </Button>
+                  <Button size="sm" className="flex-1 sm:flex-none">
+                    Apply Now
+                  </Button>
                 </div>
               </div>
             </div>
-          ))}
+          ))
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              <Sparkles className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+              <p>No recommendations available yet</p>
+              <p className="text-sm mt-1">Upload your resume to get personalized job matches</p>
+            </div>
+          )}
           
           <div className="pt-2">
-            <Link href="/candidate/recommendations">
+            <Link href="/candidate/job-recommendations">
               <Button variant="outline" size="sm" className="w-full">
                 View All Recommendations
               </Button>
@@ -203,7 +323,7 @@ export default function CandidateDashboard() {
                 </p>
               </div>
             </div>
-            <Link href="/candidate/profile" className="w-full sm:w-auto">
+            <Link href="/candidate/manage-profile" className="w-full sm:w-auto">
               <Button size="sm" variant="default" className="w-full sm:w-auto">
                 Complete Profile
               </Button>

@@ -211,7 +211,7 @@ export default function LikedCandidatesPage() {
               </div>
               <div>
                 <div className="text-3xl font-bold text-green-600">
-                  {Math.round(likedCandidates.reduce((acc, c) => acc + c.scores.retention_probability, 0) / likedCandidates.length)}%
+                  {Math.round(likedCandidates.reduce((acc, c) => acc + (c.scores?.retention_probability || 0), 0) / likedCandidates.length)}%
                 </div>
                 <p className="text-sm text-gray-600">Average Retention</p>
               </div>
@@ -288,51 +288,55 @@ export default function LikedCandidatesPage() {
                 </div>
 
                 {/* Skills */}
-                <div className="mb-4">
-                  <h4 className="font-medium mb-2 flex items-center">
-                    <Award className="w-4 h-4 mr-1" />
-                    Skills ({candidate.skills.length})
-                  </h4>
-                  <div className="flex flex-wrap gap-2">
-                    {candidate.skills.map(skill => (
-                      <Badge key={skill} variant="secondary">
-                        {skill}
-                      </Badge>
-                    ))}
+                {candidate.skills && candidate.skills.length > 0 && (
+                  <div className="mb-4">
+                    <h4 className="font-medium mb-2 flex items-center">
+                      <Award className="w-4 h-4 mr-1" />
+                      Skills ({candidate.skills.length})
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {candidate.skills.map(skill => (
+                        <Badge key={skill} variant="secondary">
+                          {skill}
+                        </Badge>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Key Stats */}
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4 text-sm">
-                  <div>
-                    <span className="text-gray-500 flex items-center">
-                      <Briefcase className="w-3 h-3 mr-1" />
-                      Total Experience
-                    </span>
-                    <p className="font-medium">{monthsToYears(candidate.scores.total_experience_months)}</p>
+                {candidate.scores && (
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4 text-sm">
+                    <div>
+                      <span className="text-gray-500 flex items-center">
+                        <Briefcase className="w-3 h-3 mr-1" />
+                        Total Experience
+                      </span>
+                      <p className="font-medium">{monthsToYears(candidate.scores.total_experience_months || 0)}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Avg Tenure</span>
+                      <p className="font-medium">{monthsToYears(candidate.scores.average_tenure_months || 0)}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Retention</span>
+                      <p className="font-medium text-green-600">{(candidate.scores.retention_probability || 0).toFixed(1)}%</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Culture Fit</span>
+                      <p className="font-medium text-blue-600">{(candidate.scores.cultural_alignment_score || 0).toFixed(1)}</p>
+                    </div>
+                    <div>
+                      <span className="text-gray-500">Sentiment</span>
+                      <Badge 
+                        variant="outline" 
+                        className={`${candidate.scores.overall_sentiment_score === "Positive" ? "border-green-500 text-green-700" : candidate.scores.overall_sentiment_score === "Negative" ? "border-red-500 text-red-700" : "border-gray-500 text-gray-700"}`}
+                      >
+                        {candidate.scores.overall_sentiment_score || "N/A"}
+                      </Badge>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-gray-500">Avg Tenure</span>
-                    <p className="font-medium">{monthsToYears(candidate.scores.average_tenure_months)}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Retention</span>
-                    <p className="font-medium text-green-600">{candidate.scores.retention_probability.toFixed(1)}%</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Culture Fit</span>
-                    <p className="font-medium text-blue-600">{candidate.scores.cultural_alignment_score.toFixed(1)}</p>
-                  </div>
-                  <div>
-                    <span className="text-gray-500">Sentiment</span>
-                    <Badge 
-                      variant="outline" 
-                      className={`${candidate.scores.overall_sentiment_score === "Positive" ? "border-green-500 text-green-700" : candidate.scores.overall_sentiment_score === "Negative" ? "border-red-500 text-red-700" : "border-gray-500 text-gray-700"}`}
-                    >
-                      {candidate.scores.overall_sentiment_score}
-                    </Badge>
-                  </div>
-                </div>
+                )}
 
                 {/* Latest Work Experience */}
                 {candidate.work_experience && candidate.work_experience.length > 0 && (

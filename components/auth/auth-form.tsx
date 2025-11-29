@@ -123,7 +123,9 @@ export default function AuthForm() {
       })
 
       if (result?.ok) {
-        router.push("/")
+        // Redirect candidates to onboarding, recruiters to home
+        const redirectPath = signUpForm.role === "candidate" ? "/candidate/onboarding" : "/"
+        router.push(redirectPath)
         router.refresh()
       }
     } catch (error: any) {

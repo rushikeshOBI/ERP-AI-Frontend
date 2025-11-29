@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -153,6 +154,7 @@ export default function BrowseJobsPage() {
   const [jobs, setJobs] = useState<JobData[]>(mockJobs)
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [selectedCategory, setSelectedCategory] = useState("all")
   const [selectedLocation, setSelectedLocation] = useState("all")
   const [selectedType, setSelectedType] = useState("all")
   const [selectedRemote, setSelectedRemote] = useState("all")
@@ -255,6 +257,51 @@ export default function BrowseJobsPage() {
     return ['Health Insurance', 'Remote Work', 'Learning Budget']
   }
 
+  // Use filtered API when category or search is selected
+  useEffect(() => {
+    if (selectedCategory !== "all") {
+      fetchFilteredJobs()
+    }
+  }, [selectedCategory])
+
+  const fetchFilteredJobs = async () => {
+    try {
+      setIsLoading(true)
+      const params = new URLSearchParams()
+      if (searchQuery) params.append("job_role", searchQuery)
+      if (selectedCategory !== "all") params.append("jd_category", selectedCategory)
+      
+      const response = await fetch(`/api/get-job-postings/filter?${params.toString()}`)
+      const data = await response.json()
+      
+      if (data.status === "success" && data.jobs) {
+        // Transform jobs similar to fetchJobs
+        const transformedJobs: JobData[] = data.jobs.map((job: any, index: number) => ({
+          id: index + 1,
+          title: job.job_role,
+          company: job.company_name || extractCompany(job.jd_description) || "Company",
+          location: job.location || "Remote",
+          type: job.employment_type || "Full-time",
+          remote: job.location_type === "remote",
+          salary: job.compensation_range || "Competitive",
+          postedDate: job.posted_at || new Date().toISOString().split('T')[0],
+          description: job.jd_description || job.job_description || "",
+          requirements: job.must_have_skills || [],
+          benefits: [],
+          applicants: 0,
+          matchScore: 0,
+          saved: false,
+          applied: false
+        }))
+        setJobs(transformedJobs)
+      }
+    } catch (error) {
+      console.error("Error fetching filtered jobs:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const filteredJobs = jobs.filter(job => {
     const matchesSearch = job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          job.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -314,7 +361,7 @@ export default function BrowseJobsPage() {
       {/* Filters */}
       <Card>
         <CardContent className="pt-6">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
               <Input
@@ -324,6 +371,24 @@ export default function BrowseJobsPage() {
                 className="pl-10"
               />
             </div>
+
+            <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+              <SelectTrigger>
+                <SelectValue placeholder="Category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                <SelectItem value="Engineering">Engineering</SelectItem>
+                <SelectItem value="AI">AI/ML</SelectItem>
+                <SelectItem value="Data Science">Data Science</SelectItem>
+                <SelectItem value="Product">Product</SelectItem>
+                <SelectItem value="Design">Design</SelectItem>
+                <SelectItem value="Marketing">Marketing</SelectItem>
+                <SelectItem value="Sales">Sales</SelectItem>
+                <SelectItem value="HR">HR</SelectItem>
+                <SelectItem value="Finance">Finance</SelectItem>
+              </SelectContent>
+            </Select>
             
             <Select value={selectedLocation} onValueChange={setSelectedLocation}>
               <SelectTrigger>

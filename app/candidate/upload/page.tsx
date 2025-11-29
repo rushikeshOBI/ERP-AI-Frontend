@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useSession } from "next-auth/react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,34 @@ export default function CandidateUploadPage() {
   const { toast } = useToast()
   const [result, setResult] = useState<UploadResult | null>(null)
   const [confirmed, setConfirmed] = useState(false)
+  const [hasResume, setHasResume] = useState(false)
+  const [isLoadingResume, setIsLoadingResume] = useState(true)
+
+  // Check if user has uploaded resume
+  useEffect(() => {
+    if (session?.user?.email) {
+      checkResume()
+    }
+  }, [session?.user?.email])
+
+  const checkResume = async () => {
+    try {
+      setIsLoadingResume(true)
+      const response = await fetch(`/api/candidate/resume?email=${encodeURIComponent(session?.user?.email!)}`)
+      const data = await response.json()
+      
+      if (response.ok && data.hasResume) {
+        setHasResume(true)
+      } else {
+        setHasResume(false)
+      }
+    } catch (error) {
+      console.error("Error checking resume:", error)
+      setHasResume(false)
+    } finally {
+      setIsLoadingResume(false)
+    }
+  }
 
   const onUploadComplete = (data: UploadResult) => {
     setResult(data)
@@ -33,8 +61,15 @@ export default function CandidateUploadPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Upload Resume</h1>
-          <p className="text-sm sm:text-base text-gray-600">Upload your resume to enhance your profile and get better job matches</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
+            {hasResume ? "Update Resume" : "Upload Resume"}
+          </h1>
+          <p className="text-sm sm:text-base text-gray-600">
+            {hasResume 
+              ? "Upload a new resume to update your profile information"
+              : "Upload your resume to enhance your profile and get better job matches"
+            }
+          </p>
         </div>
       </div>
 

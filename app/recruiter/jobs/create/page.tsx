@@ -21,15 +21,19 @@ export default function CreateJobPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
     job_role: "",
-    job_description: "",
+    jd_description: "",
+    jd_category: "",
+    industry: "",
     company: "",
+    about_company: "",
     location: "",
+    location_type: "",
     salary_min: "",
     salary_max: "",
     employment_type: "",
     experience_level: "",
     skills_required: "",
-    benefits: "",
+    nice_to_have_skills: "",
     application_deadline: "",
   })
 
@@ -40,10 +44,26 @@ export default function CreateJobPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     
-    if (!formData.job_role || !formData.job_description) {
+    // Validate required fields
+    const requiredFields = [
+      { field: 'job_role', label: 'Job Title' },
+      { field: 'company', label: 'Company Name' },
+      { field: 'industry', label: 'Industry' },
+      { field: 'jd_category', label: 'Job Category' },
+      { field: 'location', label: 'Location' },
+      { field: 'location_type', label: 'Location Type' },
+      { field: 'employment_type', label: 'Employment Type' },
+      { field: 'salary_min', label: 'Minimum Salary' },
+      { field: 'salary_max', label: 'Maximum Salary' },
+      { field: 'experience_level', label: 'Experience Level' },
+    ]
+    
+    const missingFields = requiredFields.filter(({ field }) => !formData[field as keyof typeof formData])
+    
+    if (missingFields.length > 0) {
       toast({
-        title: "Error",
-        description: "Job role and description are required",
+        title: "Missing Required Fields",
+        description: `Please fill in: ${missingFields.map(f => f.label).join(', ')}`,
         variant: "destructive",
       })
       return
@@ -52,21 +72,46 @@ export default function CreateJobPage() {
     setIsLoading(true)
 
     try {
-      // Create enhanced job description with additional fields
-      let enhancedDescription = formData.job_description
-      
-      if (formData.company) enhancedDescription += `\n\nCompany: ${formData.company}`
-      if (formData.location) enhancedDescription += `\nLocation: ${formData.location}`
-      if (formData.salary_min && formData.salary_max) {
-        enhancedDescription += `\nSalary: $${formData.salary_min} - $${formData.salary_max}`
-      }
-      if (formData.employment_type) enhancedDescription += `\nEmployment Type: ${formData.employment_type}`
-      if (formData.experience_level) enhancedDescription += `\nExperience Level: ${formData.experience_level}`
-      if (formData.skills_required) enhancedDescription += `\nRequired Skills: ${formData.skills_required}`
-      if (formData.benefits) enhancedDescription += `\nBenefits: ${formData.benefits}`
-      if (formData.application_deadline) enhancedDescription += `\nApplication Deadline: ${formData.application_deadline}`
-
       const userEmail = session?.user?.email || "recruiter"
+
+      // Prepare skills arrays
+      const mustHaveSkills = formData.skills_required
+        ? formData.skills_required.split(',').map(s => s.trim()).filter(Boolean)
+        : []
+      const niceToHaveSkills = formData.nice_to_have_skills
+        ? formData.nice_to_have_skills.split(',').map(s => s.trim()).filter(Boolean)
+        : []
+
+      // Prepare compensation range
+      const compensationRange = formData.salary_min && formData.salary_max
+        ? `$${formData.salary_min} - $${formData.salary_max}`
+        : ""
+
+      // Map experience level to API format
+      let experienceRange = ""
+      let experienceCategory = ""
+      
+      switch (formData.experience_level) {
+        case "Entry Level":
+          experienceRange = "0-2 years"
+          experienceCategory = "entry"
+          break
+        case "Mid Level":
+          experienceRange = "3-5 years"
+          experienceCategory = "mid"
+          break
+        case "Senior Level":
+          experienceRange = "6-10 years"
+          experienceCategory = "senior"
+          break
+        case "Lead Level":
+          experienceRange = "10+ years"
+          experienceCategory = "lead"
+          break
+        default:
+          experienceRange = formData.experience_level || ""
+          experienceCategory = "mid"
+      }
 
       const response = await fetch("/api/job-posting", {
         method: "POST",
@@ -75,20 +120,41 @@ export default function CreateJobPage() {
         },
         body: JSON.stringify({
           job_role: formData.job_role,
-          job_description: enhancedDescription,
-          posted_by: userEmail,
+          jd_description: formData.jd_description,
+          recruiter_id: userEmail,
+          industry: formData.industry,
+          company_name: formData.company,
+          jd_category: formData.jd_category,
+          location: formData.location,
+          location_type: formData.location_type.toLowerCase(), // Convert to lowercase for API
+          compensation_range: compensationRange,
+          employment_type: formData.employment_type.toLowerCase(), // Convert to lowercase for API
+          experience_range: experienceRange,
+          experience_category: experienceCategory,
+          about_company: formData.about_company,
+          must_have_skills: mustHaveSkills,
+          nice_to_have_skills: niceToHaveSkills,
+          score_filters: {},
+          job_status: "active"
         }),
       })
 
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.error || "Failed to create job posting")
+        // Show detailed error message from backend
+        const errorMsg = data.error || data.message || "Failed to create job posting"
+        throw new Error(errorMsg)
+      }
+
+      // Check for warnings (e.g., mock response)
+      if (data.warning) {
+        console.warn("API Warning:", data.warning)
       }
 
       toast({
         title: "Success",
-        description: "Job posting created successfully!",
+        description: data.message || "Job posting created successfully!",
       })
 
       // Reset form or redirect
@@ -116,7 +182,7 @@ export default function CreateJobPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Create New Job Posting</h1>
+          <h1 className="text-3xl font-bold text-gray-900">Create New Job </h1>
           <p className="text-gray-600">Fill in the details to post a new job opportunity</p>
         </div>
       </div>
@@ -144,25 +210,86 @@ export default function CreateJobPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="company">Company Name</Label>
+                  <Label htmlFor="company">Company Name *</Label>
                   <Input
                     id="company"
                     placeholder="e.g., TechCorp Inc."
                     value={formData.company}
                     onChange={(e) => handleInputChange("company", e.target.value)}
+                    required
                   />
                 </div>
               </div>
 
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="industry">Industry *</Label>
+                  <Select 
+                    value={formData.industry}
+                    onValueChange={(value) => handleInputChange("industry", value)}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select industry" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Technology">Technology</SelectItem>
+                      <SelectItem value="Healthcare">Healthcare</SelectItem>
+                      <SelectItem value="Finance">Finance</SelectItem>
+                      <SelectItem value="Education">Education</SelectItem>
+                      <SelectItem value="Retail">Retail</SelectItem>
+                      <SelectItem value="Manufacturing">Manufacturing</SelectItem>
+                      <SelectItem value="Consulting">Consulting</SelectItem>
+                      <SelectItem value="Media">Media & Entertainment</SelectItem>
+                      <SelectItem value="Other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="jd_category">Job Category *</Label>
+                  <Select 
+                    value={formData.jd_category}
+                    onValueChange={(value) => handleInputChange("jd_category", value)}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Engineering">Engineering</SelectItem>
+                      <SelectItem value="AI">AI/ML</SelectItem>
+                      <SelectItem value="Data Science">Data Science</SelectItem>
+                      <SelectItem value="Product">Product</SelectItem>
+                      <SelectItem value="Design">Design</SelectItem>
+                      <SelectItem value="Marketing">Marketing</SelectItem>
+                      <SelectItem value="Sales">Sales</SelectItem>
+                      <SelectItem value="HR">HR</SelectItem>
+                      <SelectItem value="Finance">Finance</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+
               <div className="space-y-2">
-                <Label htmlFor="job_description">Job Description *</Label>
+                <Label htmlFor="about_company">About the Company</Label>
                 <Textarea
-                  id="job_description"
-                  placeholder="Provide a detailed description of the role, responsibilities, and requirements..."
+                  id="about_company"
+                  placeholder="Describe your company, mission, culture, and what makes it a great place to work..."
+                  className="min-h-[100px]"
+                  value={formData.about_company}
+                  onChange={(e) => handleInputChange("about_company", e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="jd_description">Job Description</Label>
+                <Textarea
+                  id="jd_description"
+                  placeholder="Provide a detailed description of the role, responsibilities, and requirements... (Optional - AI will generate if not provided)"
                   className="min-h-[200px]"
-                  value={formData.job_description}
-                  onChange={(e) => handleInputChange("job_description", e.target.value)}
-                  required
+                  value={formData.jd_description}
+                  onChange={(e) => handleInputChange("jd_description", e.target.value)}
                 />
               </div>
             </CardContent>
@@ -177,31 +304,50 @@ export default function CreateJobPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid md:grid-cols-2 gap-4">
+              <div className="grid md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="location">Location</Label>
+                  <Label htmlFor="location">Location *</Label>
                   <Input
                     id="location"
-                    placeholder="e.g., San Francisco, CA or Remote"
+                    placeholder="e.g., San Francisco, CA"
                     value={formData.location}
                     onChange={(e) => handleInputChange("location", e.target.value)}
+                    required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="employment_type">Employment Type</Label>
+                  <Label htmlFor="location_type">Location Type *</Label>
+                  <Select 
+                    value={formData.location_type}
+                    onValueChange={(value) => handleInputChange("location_type", value)}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select location type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="On-site">On-site</SelectItem>
+                      <SelectItem value="Remote">Remote</SelectItem>
+                      <SelectItem value="Hybrid">Hybrid</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="employment_type">Employment Type *</Label>
                   <Select 
                     value={formData.employment_type}
                     onValueChange={(value) => handleInputChange("employment_type", value)}
+                    required
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select employment type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="full-time">Full-time</SelectItem>
-                      <SelectItem value="part-time">Part-time</SelectItem>
-                      <SelectItem value="contract">Contract</SelectItem>
-                      <SelectItem value="internship">Internship</SelectItem>
-                      <SelectItem value="freelance">Freelance</SelectItem>
+                      <SelectItem value="Full-time">Full-time</SelectItem>
+                      <SelectItem value="Part-time">Part-time</SelectItem>
+                      <SelectItem value="Contract">Contract</SelectItem>
+                      <SelectItem value="Internship">Internship</SelectItem>
+                      <SelectItem value="Freelance">Freelance</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -209,51 +355,64 @@ export default function CreateJobPage() {
 
               <div className="grid md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="salary_min">Minimum Salary ($)</Label>
+                  <Label htmlFor="salary_min">Minimum Salary ($) *</Label>
                   <Input
                     id="salary_min"
                     type="number"
                     placeholder="80000"
                     value={formData.salary_min}
                     onChange={(e) => handleInputChange("salary_min", e.target.value)}
+                    required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="salary_max">Maximum Salary ($)</Label>
+                  <Label htmlFor="salary_max">Maximum Salary ($) *</Label>
                   <Input
                     id="salary_max"
                     type="number"
                     placeholder="120000"
                     value={formData.salary_max}
                     onChange={(e) => handleInputChange("salary_max", e.target.value)}
+                    required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="experience_level">Experience Level</Label>
+                  <Label htmlFor="experience_level">Experience Level *</Label>
                   <Select 
                     value={formData.experience_level}
                     onValueChange={(value) => handleInputChange("experience_level", value)}
+                    required
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select level" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="entry">Entry Level (0-2 years)</SelectItem>
-                      <SelectItem value="mid">Mid Level (3-5 years)</SelectItem>
-                      <SelectItem value="senior">Senior Level (6-10 years)</SelectItem>
-                      <SelectItem value="lead">Lead Level (10+ years)</SelectItem>
+                      <SelectItem value="Entry Level">Entry Level (0-2 years)</SelectItem>
+                      <SelectItem value="Mid Level">Mid Level (3-5 years)</SelectItem>
+                      <SelectItem value="Senior Level">Senior Level (6-10 years)</SelectItem>
+                      <SelectItem value="Lead Level">Lead Level (10+ years)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="skills_required">Required Skills</Label>
+                <Label htmlFor="skills_required">Must-Have Skills (comma-separated)</Label>
                 <Textarea
                   id="skills_required"
-                  placeholder="e.g., React, Node.js, TypeScript, AWS..."
+                  placeholder="e.g., React, Node.js, TypeScript, AWS"
                   value={formData.skills_required}
                   onChange={(e) => handleInputChange("skills_required", e.target.value)}
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="nice_to_have_skills">Nice-to-Have Skills (comma-separated)</Label>
+                <Textarea
+                  id="nice_to_have_skills"
+                  placeholder="e.g., Docker, Kubernetes, GraphQL"
+                  value={formData.nice_to_have_skills}
+                  onChange={(e) => handleInputChange("nice_to_have_skills", e.target.value)}
                 />
               </div>
             </CardContent>
@@ -264,20 +423,10 @@ export default function CreateJobPage() {
             <CardHeader>
               <CardTitle>Additional Information</CardTitle>
               <CardDescription>
-                Benefits and application deadline
+                Application deadline (optional)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="benefits">Benefits & Perks</Label>
-                <Textarea
-                  id="benefits"
-                  placeholder="e.g., Health insurance, 401(k), Remote work, Flexible hours..."
-                  value={formData.benefits}
-                  onChange={(e) => handleInputChange("benefits", e.target.value)}
-                />
-              </div>
-
               <div className="space-y-2">
                 <Label htmlFor="application_deadline">Application Deadline</Label>
                 <Input

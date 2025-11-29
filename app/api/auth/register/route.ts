@@ -1,69 +1,53 @@
 import { NextResponse } from "next/server"
-import { MongoClient } from "mongodb"
 import bcrypt from "bcryptjs"
-
-const client = new MongoClient(process.env.MONGODB_URI!)
+import { UserModel } from "@/lib/db"
 
 export async function POST(request: Request) {
   try {
     const body = await request.json()
     const { name, email, password, role = "candidate" } = body
 
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { error: "Name, email, and password are required" },
-        { status: 400 }
-      )
-    }
-
-    // Validate role
-    if (!["candidate", "recruiter"].includes(role)) {
-      return NextResponse.json(
-        { error: "Invalid role. Must be 'candidate' or 'recruiter'" },
-        { status: 400 }
-      )
-    }
-
-    await client.connect()
-    const users = client.db().collection("users")
-
-    // Check if user already exists
-    const existingUser = await users.findOne({ email })
-    if (existingUser) {
-      return NextResponse.json(
-        { error: "User already exists with this email" },
-        { status: 409 }
-      )
-    }
-
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12)
 
-    // Create user
-    const result = await users.insertOne({
+    // Create user using UserModel (includes validation)
+    const userId = await UserModel.create({
       name,
       email,
       password: hashedPassword,
       role,
-      createdAt: new Date(),
       emailVerified: null, // For NextAuth compatibility
     })
 
     return NextResponse.json(
       { 
         message: "User registered successfully",
-        userId: result.insertedId,
+        userId: userId.toString(),
         role 
       },
       { status: 201 }
     )
-  } catch (error) {
+  } catch (error: any) {
     console.error("Registration error:", error)
+    
+    // Handle specific validation errors
+    if (error.message.includes("already exists")) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 409 }
+      )
+    }
+    
+    if (error.message.includes("required") || error.message.includes("Invalid")) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 400 }
+      )
+    }
+    
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
     )
-  } finally {
-    await client.close()
   }
 }

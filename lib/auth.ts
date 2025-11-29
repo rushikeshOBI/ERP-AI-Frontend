@@ -2,15 +2,14 @@ import NextAuth from "next-auth"
 import Google from "next-auth/providers/google"
 import Credentials from "next-auth/providers/credentials"
 import { MongoDBAdapter } from "@auth/mongodb-adapter"
-import { MongoClient } from "mongodb"
 import bcrypt from "bcryptjs"
+import { getClientPromise, UserModel } from "@/lib/db"
 
 if (!process.env.MONGODB_URI) {
   throw new Error('Invalid/Missing environment variable: "MONGODB_URI"')
 }
 
-const client = new MongoClient(process.env.MONGODB_URI)
-const clientPromise = client.connect()
+const clientPromise = getClientPromise()
 
 // Only include Google provider if credentials are properly configured
 const providers = [
@@ -26,12 +25,7 @@ const providers = [
         }
 
         try {
-          const client = await clientPromise
-          const users = client.db().collection("users")
-          
-          const user = await users.findOne({
-            email: credentials.email as string,
-          })
+          const user = await UserModel.findByEmail(credentials.email as string)
 
           if (!user) {
             return null
@@ -47,7 +41,7 @@ const providers = [
           }
 
           return {
-            id: user._id.toString(),
+            id: user._id!.toString(),
             email: user.email,
             name: user.name,
             role: user.role || "candidate",
@@ -86,23 +80,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // For Google OAuth, set default role if not exists
       if (account?.provider === "google" && !token.role) {
         try {
-          const client = await clientPromise
-          const users = client.db().collection("users")
-          
-          const existingUser = await users.findOne({
-            email: token.email,
-          })
+          const existingUser = await UserModel.findByEmail(token.email as string)
           
           if (existingUser && existingUser.role) {
             token.role = existingUser.role
-          } else {
+          } else if (existingUser) {
             // Set default role for new Google users
             token.role = "candidate"
-            await users.updateOne(
-              { email: token.email },
-              { $set: { role: "candidate" } },
-              { upsert: true }
-            )
+            await UserModel.updateByEmail(token.email as string, { role: "candidate" })
+          } else {
+            // User doesn't exist yet, will be created by adapter
+            token.role = "candidate"
           }
         } catch (error) {
           console.error("Error setting user role:", error)

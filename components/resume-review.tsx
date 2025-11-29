@@ -18,10 +18,10 @@ type Props = {
 
 export default function ReviewPanel({ data, onConfirm }: Props) {
   const { toast } = useToast()
-  const s = data?.data?.structured_data || {}
-  const summary = data?.data?.text_summary
-  const scores = s?.scores as Record<string, any> | undefined
-  const evalScores = s?.Evaluation_scores as Record<string, any> | undefined
+  // Support both new preview format and legacy format
+  const s = data?.parsed_data || data?.data?.structured_data || {}
+  const summary = data?.text_summary || data?.data?.text_summary
+  const ragasScores = data?.ragas_scores
 
   // Local display copy + editable form state
   const [display, setDisplay] = useState<any>(s)
@@ -38,14 +38,92 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
     github: s.github || "",
   })
   const [updating, setUpdating] = useState(false)
+  const [committing, setCommitting] = useState(false)
+
+  // Check if this is preview mode (not yet committed)
+  const isPreview = data.mode === "preview" || !data.resume_id
+
+  const handleCommit = async () => {
+    if (!form.email) {
+      toast({ title: "Email required", variant: "destructive" })
+      return
+    }
+
+    setCommitting(true)
+    try {
+      // Prepare commit payload with updated form data
+      // Sanitize form data: convert empty strings to null to avoid backend validation errors (e.g. for URLs)
+      const sanitizedForm = Object.entries(form).reduce((acc, [key, value]) => {
+        acc[key] = value === "" ? null : value
+        return acc
+      }, {} as Record<string, any>)
+
+      const commitPayload = {
+        parsed_data: {
+          ...s,
+          ...sanitizedForm,
+        },
+        user_email: form.email,
+        resume_text: data.resume_text,
+        filename: data.filename,
+      }
+
+      const res = await fetch("/api/commit-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(commitPayload),
+      })
+
+      const result = await res.json().catch(() => ({}))
+      if (!res.ok || result.status === "error") {
+        // Handle validation errors specifically
+        if (result.validation_errors) {
+          const errors = result.validation_errors.map((e: any) =>
+            `${e.loc?.join(".") || "Field"}: ${e.msg}`
+          ).join("\n")
+          throw new Error(`Validation failed:\n${errors}`)
+        }
+        throw new Error(result?.message || "Failed to commit resume")
+      }
+
+      toast({
+        title: "Success",
+        description: "Resume has been committed and stored successfully."
+      })
+
+      // Update local state with committed resume ID
+      if (result.parsed_resume?.id) {
+        data.resume_id = result.parsed_resume.id
+      }
+
+      onConfirm()
+    } catch (e: any) {
+      toast({
+        title: "Commit failed",
+        description: e?.message,
+        variant: "destructive"
+      })
+    } finally {
+      setCommitting(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
       <div className="text-sm text-muted-foreground">
-        <p>This data was parsed and stored. Please verify before confirming.</p>
-        <p className="mt-1">
-          Resume ID: <span className="font-mono text-foreground">{data.resume_id}</span>
-        </p>
+        {isPreview ? (
+          <div className="bg-blue-50 border border-blue-200 rounded-md p-3 mb-3">
+            <p className="font-medium text-blue-900">Preview Mode</p>
+            <p className="text-blue-700">Review the parsed data below and click &quot;Commit Resume&quot; to save it.</p>
+          </div>
+        ) : (
+          <>
+            <p>This data was parsed and stored. Please verify before confirming.</p>
+            <p className="mt-1">
+              Resume ID: <span className="font-mono text-foreground">{data.resume_id}</span>
+            </p>
+          </>
+        )}
       </div>
 
       <Card>
@@ -76,40 +154,8 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
           </div>
 
           <Accordion type="single" collapsible className="mt-4">
-            <AccordionItem value="scores">
-              <AccordionTrigger>Scores</AccordionTrigger>
-              <AccordionContent>
-                {scores ? (
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {Object.entries(scores).map(([k, v]) => (
-                      <div
-                        key={k}
-                        className="flex items-center justify-between rounded-md bg-secondary/30 px-3 py-2 text-sm"
-                      >
-                        <span className="text-muted-foreground">{k}</span>
-                        <span className="font-medium text-foreground">{String(v)}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No scores available.</p>
-                )}
-              </AccordionContent>
-            </AccordionItem>
-
-            {/* <AccordionItem value="eval">
-              <AccordionTrigger>Evaluation Scores</AccordionTrigger>
-              <AccordionContent>
-                {evalScores ? (
-                  <pre className="max-h-80 overflow-auto rounded-md bg-secondary/20 p-3 text-xs leading-5 text-foreground">
-                    {JSON.stringify(evalScores, null, 2)}
-                  </pre>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No evaluation scores available.</p>
-                )}
-              </AccordionContent>
-            </AccordionItem> */}
-
+            {/* Scores section removed - not shown to candidates */}
+            
             <AccordionItem value="education">
               <AccordionTrigger>Education</AccordionTrigger>
               <AccordionContent>
@@ -225,52 +271,74 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
               >
                 Reset Changes
               </Button>
-              <Button
-                onClick={async () => {
-                  if (!form.email) {
-                    toast({ title: "Email is required", variant: "destructive" })
-                    return
-                  }
-                  // Build minimal diff payload, but always include required email
-                  const diff: Record<string, any> = {}
-                  Object.entries(form).forEach(([k, v]) => {
-                    if ((display as any)?.[k] !== v) diff[k] = v
-                  })
-                  diff.email = form.email
-                  if (Object.keys(diff).length === 1) {
-                    toast({ title: "No changes to update" })
-                    return
-                  }
-
-                  setUpdating(true)
-                  try {
-                    const res = await fetch(`/api/update-resume/${encodeURIComponent(data.resume_id)}`, {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(diff),
+              {!isPreview && data.resume_id && (
+                <Button
+                  onClick={async () => {
+                    if (!form.email) {
+                      toast({ title: "Email is required", variant: "destructive" })
+                      return
+                    }
+                    // Build minimal diff payload, but always include required email
+                    const diff: Record<string, any> = {}
+                    Object.entries(form).forEach(([k, v]) => {
+                      if ((display as any)?.[k] !== v) diff[k] = v
                     })
-                    const payload = await res.json().catch(() => ({}))
-                    if (!res.ok) throw new Error(payload?.error || "Failed to update resume")
-                    setDisplay((prev: any) => ({ ...prev, ...diff }))
-                    toast({ title: "Resume updated successfully" })
-                  } catch (e: any) {
-                    toast({ title: "Update failed", description: e?.message, variant: "destructive" })
-                  } finally {
-                    setUpdating(false)
-                  }
-                }}
-                disabled={updating}
-              >
-                {updating ? "Updating…" : "Save Updates"}
-              </Button>
-              <Button variant="outline" onClick={onConfirm} disabled={updating}>
-                Confirm
-              </Button>
+                    diff.email = form.email
+                    if (Object.keys(diff).length === 1) {
+                      toast({ title: "No changes to update" })
+                      return
+                    }
+
+                    setUpdating(true)
+                    try {
+                      const res = await fetch(`/api/update-resume/${encodeURIComponent(data.resume_id)}`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(diff),
+                      })
+                      const payload = await res.json().catch(() => ({}))
+                      if (!res.ok) throw new Error(payload?.error || "Failed to update resume")
+                      setDisplay((prev: any) => ({ ...prev, ...diff }))
+                      toast({ title: "Resume updated successfully" })
+                    } catch (e: any) {
+                      toast({ title: "Update failed", description: e?.message, variant: "destructive" })
+                    } finally {
+                      setUpdating(false)
+                    }
+                  }}
+                  disabled={updating || committing}
+                >
+                  {updating ? "Updating…" : "Save Updates"}
+                </Button>
+              )}
+              {isPreview ? (
+                <Button
+                  onClick={handleCommit}
+                  disabled={committing || !form.email}
+                >
+                  {committing ? "Committing…" : "Commit Resume"}
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={onConfirm} disabled={updating || committing}>
+                  Confirm
+                </Button>
+              )}
             </div>
           </div>
 
           {typeof summary?.character_count === "number" && (
             <p className="mt-2 text-xs text-muted-foreground">Summary character count: {summary.character_count}</p>
+          )}
+          {data.processing_time && (
+            <p className="mt-2 text-xs text-muted-foreground">Processing time: {data.processing_time.toFixed(2)}s</p>
+          )}
+          {ragasScores && (
+            <details className="mt-2 text-xs text-muted-foreground">
+              <summary className="cursor-pointer hover:text-foreground">RAGAS Evaluation Scores</summary>
+              <pre className="mt-2 p-2 bg-secondary/20 rounded text-xs overflow-auto">
+                {JSON.stringify(ragasScores, null, 2)}
+              </pre>
+            </details>
           )}
         </CardContent>
       </Card>

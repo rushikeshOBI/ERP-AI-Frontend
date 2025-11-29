@@ -21,7 +21,7 @@ export default function ResumeUploadClient() {
   const onConfirm = () => {
     setConfirmed(true)
     toast({
-      title: "Resume processed",
+      title: "Resume committed",
       description: "The resume has been parsed and stored successfully.",
     })
   }
@@ -51,10 +51,10 @@ export default function ResumeUploadClient() {
                   Resume ID: <span className="font-mono text-foreground">{result.resume_id}</span>
                 </p>
                 <p>
-                  Name: <span className="font-medium">{result.data?.structured_data?.name || "—"}</span>
+                  Name: <span className="font-medium">{result.parsed_data?.name || result.data?.structured_data?.name || "—"}</span>
                 </p>
                 <p>
-                  Email: <span className="font-medium">{result.data?.structured_data?.email || "—"}</span>
+                  Email: <span className="font-medium">{result.parsed_data?.email || result.data?.structured_data?.email || "—"}</span>
                 </p>
               </div>
               <div>

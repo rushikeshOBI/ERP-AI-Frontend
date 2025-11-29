@@ -11,35 +11,43 @@ import { cn } from "@/lib/utils"
 import { Spinner } from "@/components/ui/spinner"
 
 export type UploadResult = {
+  status: string
   message: string
-  resume_id: string
+  mode?: string
+  filename?: string
+  resume_id?: string
+  parsed_data?: {
+    first_name?: string | null
+    middle_name?: string | null
+    last_name?: string | null
+    name?: string | null
+    email?: string | null
+    phone?: string | null
+    location?: string | null
+    linkedin?: string | null
+    github?: string | null
+    industry?: string | null
+    job_role?: string | null
+    education?: Array<any>
+    certifications?: Array<any>
+    achievements?: Array<string>
+    career_progress?: Array<string>
+    skills?: Array<string>
+    projects?: Array<any>
+    work_experience?: Array<any>
+    scores?: Record<string, any>
+    _meta?: Record<string, any>
+  }
+  resume_text?: string
+  ragas_scores?: Record<string, any>
+  processing_time?: number
+  text_summary?: {
+    character_count?: number
+  }
+  // Legacy format support
   data?: {
-    structured_data?: {
-      first_name?: string | null
-      middle_name?: string | null
-      last_name?: string | null
-      name?: string | null
-      email?: string | null
-      phone?: string | null
-      location?: string | null
-      linkedin?: string | null
-      github?: string | null
-      industry?: string | null
-      job_role?: string | null
-      education?: Array<any>
-      certifications?: Array<any>
-      achievements?: Array<string>
-      career_progress?: Array<string>
-      skills?: Array<string>
-      projects?: Array<any>
-      work_experience?: Array<any>
-      scores?: Record<string, any>
-      Evaluation_scores?: Record<string, any>
-      _meta?: Record<string, any>
-    }
-    text_summary?: {
-      character_count?: number
-    }
+    structured_data?: any
+    text_summary?: any
   }
 }
 
@@ -69,25 +77,28 @@ export default function UploadForm({ onComplete, disabled, userEmail }: Props) {
       toast({ title: "No file selected", variant: "destructive", description: "Please choose a PDF, DOCX, or image." })
       return
     }
+    if (!email) {
+      toast({ title: "Email required", variant: "destructive", description: "Please provide an email address." })
+      return
+    }
     setLoading(true)
     try {
       const form = new FormData()
       form.append("file", file)
-      if (email) form.append("email", email)
-      if (benchmark) form.append("industry_benchmark", benchmark)
+      form.append("user_email", email)
 
-      // Proxy route to avoid CORS and keep server secrets on the server
-      const res = await fetch("/api/resume-upload", {
+      // Use preview endpoint to get parsed data without storing
+      const res = await fetch("/api/preview-resume", {
         method: "POST",
         body: form,
       })
 
       const data = await res.json()
-      if (!res.ok) {
-        throw new Error(data?.error || "Upload failed")
+      if (!res.ok || data.status === "error") {
+        throw new Error(data?.message || "Upload failed")
       }
 
-      toast({ title: "Upload complete", description: "Parsed data is ready to review." })
+      toast({ title: "Preview ready", description: "Please review the parsed data before confirming." })
       onComplete(data as UploadResult)
     } catch (err: any) {
       toast({

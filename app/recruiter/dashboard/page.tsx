@@ -56,8 +56,8 @@ export default function RecruiterDashboard() {
       // Fetch all dashboard data in parallel
       const [candidatesRes, activeJobsRes, jobPostingsRes, categoriesRes] = await Promise.all([
         fetch("/api/total-candidates"),
-        fetch(`/api/active-jobs?posted_by=${encodeURIComponent(userEmail)}`),
-        fetch(`/api/get-job-postings?posted_by=${encodeURIComponent(userEmail)}&limit=3&sort_order=desc`),
+        fetch(`/api/recruiter/active-jobs?recruiter_id=${encodeURIComponent(userEmail)}`),
+        fetch(`/api/get-job-postings?recruiter_id=${encodeURIComponent(userEmail)}&limit=3&sort_order=desc`),
         fetch(`/api/hr/job-category-summary?id=${encodeURIComponent(userEmail)}`)
       ])
 
@@ -71,7 +71,7 @@ export default function RecruiterDashboard() {
       }
 
       if (activeJobsData.status === "success") {
-        setActiveJobs(activeJobsData.count || 0)
+        setActiveJobs(activeJobsData.active_job_count || activeJobsData.count || 0)
       }
 
       if (jobPostingsData.status === "success") {
@@ -79,7 +79,16 @@ export default function RecruiterDashboard() {
       }
 
       if (categoriesData.status === "success") {
-        setJobCategories(categoriesData.categories || [])
+        // Handle both summary object and categories array formats
+        if (categoriesData.summary) {
+          const categoriesArray = Object.entries(categoriesData.summary).map(([job_role, count]) => ({
+            job_role,
+            count: count as number
+          }))
+          setJobCategories(categoriesArray)
+        } else {
+          setJobCategories(categoriesData.categories || [])
+        }
       }
     } catch (error) {
       console.error("Error fetching dashboard data:", error)

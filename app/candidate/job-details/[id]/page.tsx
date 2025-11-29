@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -109,6 +109,22 @@ export default function JobDetailsPage({ params }: JobDetailsProps) {
   const job = getJobDetails(params.id)
   const [isSaved, setIsSaved] = useState(job.saved)
   const [isApplied, setIsApplied] = useState(job.applied)
+
+  // Track job view when page loads
+  useEffect(() => {
+    const trackView = async () => {
+      try {
+        await fetch("/api/track-job-view", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_id: params.id })
+        })
+      } catch (error) {
+        console.error("Failed to track job view:", error)
+      }
+    }
+    trackView()
+  }, [params.id])
 
   const handleSaveJob = () => {
     setIsSaved(!isSaved)

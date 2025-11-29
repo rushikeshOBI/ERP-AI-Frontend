@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,8 +12,10 @@ import { useToast } from "@/hooks/use-toast"
 import { User, Mail, Phone, MapPin, Briefcase, FileText, Edit2, Save, X } from "lucide-react"
 
 export default function ProfilePage() {
+  const { data: session } = useSession()
   const { toast } = useToast()
   const [isEditing, setIsEditing] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
   
   // Profile state
   const [profile, setProfile] = useState({
@@ -49,6 +52,58 @@ export default function ProfilePage() {
 
   const [editedProfile, setEditedProfile] = useState(profile)
 
+  // Fetch resume data from API
+  useEffect(() => {
+    if (session?.user?.email) {
+      fetchResumeData()
+    }
+  }, [session?.user?.email])
+
+  const fetchResumeData = async () => {
+    try {
+      setIsLoading(true)
+      const response = await fetch(`/api/candidate/resume?email=${encodeURIComponent(session?.user?.email!)}`)
+      const data = await response.json()
+
+      if (response.ok && data.hasResume && data.resume) {
+        const resumeData = data.resume
+        // Map resume data to profile structure
+        const updatedProfile = {
+          firstName: resumeData.first_name || profile.firstName,
+          lastName: resumeData.last_name || profile.lastName,
+          email: resumeData.email || session?.user?.email || profile.email,
+          phone: resumeData.phone || profile.phone,
+          location: resumeData.location || profile.location,
+          currentPosition: resumeData.job_role || profile.currentPosition,
+          bio: profile.bio, // Keep default bio for now
+          skills: resumeData.skills || profile.skills,
+          experience: resumeData.work_experience?.map((exp: any) => ({
+            company: exp.company || "",
+            position: exp.position || "",
+            duration: exp.start_date && exp.end_date ? `${exp.start_date} - ${exp.end_date}` : "",
+            description: exp.description || ""
+          })) || profile.experience,
+          education: resumeData.education?.map((edu: any) => ({
+            degree: edu.degree || "",
+            institution: edu.university || "",
+            year: edu.start_year && edu.end_year ? `${edu.start_year} - ${edu.end_year}` : ""
+          })) || profile.education,
+        }
+        setProfile(updatedProfile)
+        setEditedProfile(updatedProfile)
+      }
+    } catch (error) {
+      console.error("Error fetching resume data:", error)
+      toast({
+        title: "Could not load resume data",
+        description: "Using default profile information.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const handleEdit = () => {
     setIsEditing(true)
     setEditedProfile(profile)
@@ -82,6 +137,19 @@ export default function ProfilePage() {
 
   const handleChange = (field: string, value: string) => {
     setEditedProfile({ ...editedProfile, [field]: value })
+  }
+
+  if (isLoading) {
+    return (
+      <div className="max-w-6xl mx-auto">
+        <div className="flex items-center justify-center min-h-[400px]">
+          <div className="text-center">
+            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-current border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]" />
+            <p className="mt-4 text-gray-600">Loading your profile...</p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

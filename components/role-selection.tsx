@@ -69,7 +69,7 @@ export default function RoleSelection() {
           </Button>
           
           <Button variant="outline" size="lg" asChild>
-            <Link href="/profile">
+            <Link href={session.user?.role === "recruiter" ? "/recruiter/manage-profile" : "/candidate/manage-profile"}>
               Manage Profile
             </Link>
           </Button>
@@ -102,7 +102,7 @@ export default function RoleSelection() {
                 </CardHeader>
                 <CardContent>
                   <Button asChild className="w-full">
-                    <Link href="/candidate/jobs">Browse Jobs</Link>
+                    <Link href="/candidate/browse-jobs">Browse Jobs</Link>
                   </Button>
                 </CardContent>
               </Card>
@@ -132,7 +132,7 @@ export default function RoleSelection() {
                 </CardHeader>
                 <CardContent>
                   <Button asChild className="w-full">
-                    <Link href="/recruiter/candidates">Review Candidates</Link>
+                    <Link href="/recruiter/matching">Review Candidates</Link>
                   </Button>
                 </CardContent>
               </Card>

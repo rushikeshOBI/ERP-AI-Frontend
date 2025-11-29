@@ -7,8 +7,8 @@ export interface MatchedCandidate {
   job_role: string
   industry: string
   score: number
-  skills: string[]
-  education: Array<{
+  skills?: string[]
+  education?: Array<{
     degree: string
     major: string
     university: string
@@ -16,14 +16,14 @@ export interface MatchedCandidate {
     start_year?: string
     end_year?: string
   }>
-  work_experience: Array<{
+  work_experience?: Array<{
     position: string
     company: string
     start_date: string | null
     end_date: string | null
     responsibilities: string
   }>
-  scores: {
+  scores?: {
     average_tenure_months: number
     cultural_alignment_score: number
     job_switch_frequency_per_year: number

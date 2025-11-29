@@ -31,10 +31,20 @@ export async function GET(request: NextRequest) {
       },
     })
 
+    // Check if endpoint exists (404 means not implemented yet)
+    if (upstream.status === 404) {
+      console.warn("Backend endpoint /api/hr/job-category-summary not found (404). Using mock response.")
+      return NextResponse.json({
+        status: "success",
+        summary: {},
+        warning: "Backend /api/hr/job-category-summary endpoint is not available. Contact backend team to enable it."
+      }, { status: 200 })
+    }
+
     const data = await upstream.json().catch(() => ({
       status: "error",
       message: "Failed to parse response from backend",
-      categories: []
+      summary: {}
     }))
 
     return NextResponse.json(data, { status: upstream.status })
@@ -43,7 +53,7 @@ export async function GET(request: NextRequest) {
       {
         status: "error",
         message: err?.message || "Failed to fetch job category summary",
-        categories: []
+        summary: {}
       },
       { status: 500 }
     )
