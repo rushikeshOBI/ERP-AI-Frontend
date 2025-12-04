@@ -13,6 +13,8 @@ export interface IUser {
   updatedAt?: Date
   emailVerified?: Date | null
   image?: string | null
+  resume_id?: string | null
+  resume_updated_at?: Date | null
 }
 
 /**

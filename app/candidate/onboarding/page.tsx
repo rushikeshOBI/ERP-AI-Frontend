@@ -26,13 +26,18 @@ export default function CandidateOnboardingPage() {
     setCurrentStep(2)
   }
 
-  const onConfirm = () => {
+  const onConfirm = async () => {
     setConfirmed(true)
     setCurrentStep(3)
     toast({
       title: "Welcome to the platform!",
       description: "Your resume has been processed successfully.",
     })
+    
+    // Wait a moment for user to see the success message, then redirect
+    setTimeout(() => {
+      router.push("/candidate/dashboard?uploaded=true&onboarding=complete")
+    }, 2000)
   }
 
   const steps = [

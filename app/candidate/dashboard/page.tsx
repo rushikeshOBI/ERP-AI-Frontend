@@ -102,13 +102,16 @@ export default function CandidateDashboard() {
   const checkResume = async () => {
     try {
       setIsLoadingResume(true)
-      const response = await fetch(`/api/candidate/resume?email=${encodeURIComponent(userEmail!)}`)
+      // Check if resume_id exists in MongoDB
+      const response = await fetch(`/api/candidate/resume-id?email=${encodeURIComponent(userEmail!)}`, {
+        cache: 'no-store'
+      })
       const data = await response.json()
       
-      if (response.ok && data.hasResume) {
-        setHasResume(true)
+      if (response.ok && data.resume_id) {
+        setHasResume(true)  // Shows "Update Resume"
       } else {
-        setHasResume(false)
+        setHasResume(false)  // Shows "Upload Resume"
       }
     } catch (error) {
       console.error("Error checking resume:", error)
@@ -117,6 +120,19 @@ export default function CandidateDashboard() {
       setIsLoadingResume(false)
     }
   }
+
+  // Listen for upload completion via query param
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('uploaded')) {
+      // Force a fresh check with slight delay to ensure MongoDB write completed
+      setTimeout(() => {
+        checkResume()
+      }, 500)
+      // Clean up URL
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+  }, [])
 
   const fetchRecommendations = async () => {
     try {

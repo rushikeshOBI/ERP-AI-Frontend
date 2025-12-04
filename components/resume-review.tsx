@@ -86,15 +86,33 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
         throw new Error(result?.message || "Failed to commit resume")
       }
 
+      // Update local state with committed resume ID
+      const resumeId = result.parsed_resume?.id || data.resume_id || `resume-${Date.now()}`
+      if (resumeId) {
+        data.resume_id = resumeId
+        
+        // Store resume_id in MongoDB for dashboard button logic
+        // Wait for this to complete to avoid race condition with dashboard redirect
+        try {
+          const storeRes = await fetch('/api/candidate/store-resume-id', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ resume_id: resumeId, email: form.email })
+          })
+          
+          if (!storeRes.ok) {
+            console.error('Failed to store resume ID in MongoDB')
+          }
+        } catch (err) {
+          console.error('Failed to store resume ID in MongoDB:', err)
+          // Don't fail the entire flow if this fails
+        }
+      }
+
       toast({
         title: "Success",
         description: "Resume has been committed and stored successfully."
       })
-
-      // Update local state with committed resume ID
-      if (result.parsed_resume?.id) {
-        data.resume_id = result.parsed_resume.id
-      }
 
       onConfirm()
     } catch (e: any) {
