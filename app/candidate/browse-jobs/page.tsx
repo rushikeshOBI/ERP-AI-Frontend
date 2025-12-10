@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useSession } from "next-auth/react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useToast } from "@/hooks/use-toast"
 import { 
   Search, 
   Filter,
@@ -25,9 +27,11 @@ import {
   ChevronRight,
   CheckCircle
 } from "lucide-react"
+import { ApplyJobDialog } from "@/app/candidate/components/ApplyJobDialog"
 
 interface JobData {
   id: number
+  jobId?: string  // Backend job ID from OpenSearch
   title: string
   company: string
   location: string
@@ -151,6 +155,8 @@ const mockJobs: JobData[] = [
 ]
 
 export default function BrowseJobsPage() {
+  const { data: session } = useSession()
+  const { toast } = useToast()
   const [jobs, setJobs] = useState<JobData[]>(mockJobs)
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -160,11 +166,36 @@ export default function BrowseJobsPage() {
   const [selectedRemote, setSelectedRemote] = useState("all")
   const [savedJobs, setSavedJobs] = useState<number[]>([])
   const [appliedJobs, setAppliedJobs] = useState<number[]>([])
+  const [applying, setApplying] = useState<number | null>(null)
+  const [candidateId, setCandidateId] = useState<string | null>(null)
+  const [showApplyDialog, setShowApplyDialog] = useState(false)
+  const [selectedJob, setSelectedJob] = useState<JobData | null>(null)
+  const userEmail = session?.user?.email
+
+  // Fetch candidate ID
+  useEffect(() => {
+    if (userEmail) {
+      fetchCandidateId()
+    }
+  }, [userEmail])
 
   // Fetch jobs from API on component mount
   useEffect(() => {
     fetchJobs()
   }, [])
+
+  const fetchCandidateId = async () => {
+    try {
+      // Use resume_id as candidate_id
+      const response = await fetch(`/api/candidate/resume-id?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      if (response.ok && data.resume_id) {
+        setCandidateId(data.resume_id) // resume_id is the same as candidate_id
+      }
+    } catch (error) {
+      console.error("Error fetching candidate ID:", error)
+    }
+  }
 
   const fetchJobs = async () => {
     try {
@@ -176,6 +207,7 @@ export default function BrowseJobsPage() {
         // Transform backend data to frontend format
         const transformedJobs: JobData[] = data.jobs.map((job: any, index: number) => ({
           id: index + 1,
+          jobId: job._id || job.id, // Store backend job ID
           title: job.job_role,
           company: extractCompany(job.job_description) || "Company",
           location: extractLocation(job.job_description) || "Remote",
@@ -323,8 +355,24 @@ export default function BrowseJobsPage() {
     )
   }
 
-  const applyToJob = (jobId: number) => {
-    setAppliedJobs(prev => [...prev, jobId])
+  const openApplyDialog = (job: JobData) => {
+    if (!candidateId) {
+      toast({
+        title: "Error",
+        description: "Please upload your resume first to apply for jobs.",
+        variant: "destructive"
+      })
+      return
+    }
+    setSelectedJob(job)
+    setShowApplyDialog(true)
+  }
+
+  const handleApplicationSuccess = () => {
+    if (selectedJob) {
+      setAppliedJobs(prev => [...prev, selectedJob.id])
+      setSelectedJob(null)
+    }
   }
 
   const getMatchScoreColor = (score: number) => {
@@ -536,12 +584,13 @@ export default function BrowseJobsPage() {
                           Applied
                         </Button>
                       ) : (
-                        <Link href={`/candidate/apply/${job.id}`}>
-                          <Button size="sm">
-                            <Send className="w-4 h-4 mr-1" />
-                            Apply Now
-                          </Button>
-                        </Link>
+                        <Button 
+                          size="sm"
+                          onClick={() => openApplyDialog(job)}
+                        >
+                          <Send className="w-4 h-4 mr-1" />
+                          Apply Now
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -582,6 +631,15 @@ export default function BrowseJobsPage() {
           </Button>
         </div>
       )}
+
+      {/* Apply Job Dialog */}
+      <ApplyJobDialog
+        open={showApplyDialog}
+        onOpenChange={setShowApplyDialog}
+        job={selectedJob}
+        candidateId={candidateId}
+        onSuccess={handleApplicationSuccess}
+      />
     </div>
   )
 }

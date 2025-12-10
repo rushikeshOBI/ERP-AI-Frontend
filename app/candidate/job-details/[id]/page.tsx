@@ -1,10 +1,12 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useSession } from "next-auth/react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
+import { useToast } from "@/hooks/use-toast"
 import { 
   MapPin, 
   Building, 
@@ -25,6 +27,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { ApplyJobDialog } from "@/app/candidate/components/ApplyJobDialog"
 
 interface JobDetailsProps {
   params: {
@@ -106,9 +109,33 @@ As a Senior React Developer, you'll have the opportunity to lead projects, mento
 
 export default function JobDetailsPage({ params }: JobDetailsProps) {
   const router = useRouter()
+  const { data: session } = useSession()
+  const { toast } = useToast()
   const job = getJobDetails(params.id)
   const [isSaved, setIsSaved] = useState(job.saved)
   const [isApplied, setIsApplied] = useState(job.applied)
+  const [candidateId, setCandidateId] = useState<string | null>(null)
+  const [showApplyDialog, setShowApplyDialog] = useState(false)
+  const userEmail = session?.user?.email
+
+  // Fetch candidate ID
+  useEffect(() => {
+    if (userEmail) {
+      fetchCandidateId()
+    }
+  }, [userEmail])
+
+  const fetchCandidateId = async () => {
+    try {
+      const response = await fetch(`/api/candidate/resume-id?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      if (response.ok && data.resume_id) {
+        setCandidateId(data.resume_id)
+      }
+    } catch (error) {
+      console.error("Error fetching candidate ID:", error)
+    }
+  }
 
   // Track job view when page loads
   useEffect(() => {
@@ -132,7 +159,30 @@ export default function JobDetailsPage({ params }: JobDetailsProps) {
   }
 
   const handleApplyNow = () => {
-    router.push(`/candidate/apply/${params.id}`)
+    if (!candidateId) {
+      toast({
+        title: "Resume Required",
+        description: "Please upload your resume first to apply for jobs.",
+        variant: "destructive"
+      })
+      return
+    }
+    setShowApplyDialog(true)
+  }
+
+  const handleApplicationSuccess = () => {
+    setIsApplied(true)
+    setShowApplyDialog(false)
+  }
+
+  const jobData = {
+    id: job.id,
+    jobId: params.id, // Use the URL param as jobId
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    type: job.type,
+    salary: job.salary
   }
 
   const handleShare = () => {
@@ -447,6 +497,15 @@ export default function JobDetailsPage({ params }: JobDetailsProps) {
           </Card>
         </div>
       </div>
+
+      {/* Apply Job Dialog */}
+      <ApplyJobDialog
+        open={showApplyDialog}
+        onOpenChange={setShowApplyDialog}
+        job={jobData}
+        candidateId={candidateId}
+        onSuccess={handleApplicationSuccess}
+      />
     </div>
   )
 }

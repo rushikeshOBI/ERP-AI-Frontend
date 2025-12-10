@@ -79,16 +79,25 @@ export default function CandidateDashboard() {
   const [isLoadingRecs, setIsLoadingRecs] = useState(false)
   const [hasResume, setHasResume] = useState(false)
   const [isLoadingResume, setIsLoadingResume] = useState(true)
+  const [candidateId, setCandidateId] = useState<string | null>(null)
+  const [applicationStats, setApplicationStats] = useState({
+    totalApplications: 0,
+    pendingApplications: 0,
+    interviewsScheduled: 0,
+    profileCompleteness: 85
+  })
+  const [isLoadingStats, setIsLoadingStats] = useState(true)
   
   // Use actual user data if available, fallback to mock data
   const displayName = session?.user?.name || candidateProfile.name
-  const displayProfile = candidateProfile
+  const displayProfile = { ...candidateProfile, ...applicationStats }
   const userEmail = session?.user?.email
 
-  // Check if user has uploaded resume
+  // Check if user has uploaded resume and fetch candidate ID
   useEffect(() => {
     if (userEmail) {
       checkResume()
+      fetchCandidateId()
     }
   }, [userEmail])
 
@@ -98,6 +107,25 @@ export default function CandidateDashboard() {
       fetchRecommendations()
     }
   }, [userEmail])
+
+  // Fetch application stats when candidate ID is available
+  useEffect(() => {
+    if (candidateId) {
+      fetchApplicationStats()
+    }
+  }, [candidateId])
+
+  const fetchCandidateId = async () => {
+    try {
+      const response = await fetch(`/api/candidate/candidate-id?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      if (response.ok && data.candidate_id) {
+        setCandidateId(data.candidate_id)
+      }
+    } catch (error) {
+      console.error("Error fetching candidate ID:", error)
+    }
+  }
 
   const checkResume = async () => {
     try {
@@ -118,6 +146,36 @@ export default function CandidateDashboard() {
       setHasResume(false)
     } finally {
       setIsLoadingResume(false)
+    }
+  }
+
+  const fetchApplicationStats = async () => {
+    try {
+      setIsLoadingStats(true)
+      const response = await fetch(`/api/get-job-applications-by-candidate/${candidateId}`)
+      const data = await response.json()
+      
+      if (response.ok && data.applications) {
+        const apps = data.applications
+        const totalApplications = apps.length
+        const pendingApplications = apps.filter((app: any) => 
+          !['offer', 'rejected', 'withdrawn'].includes(app._source.stage?.toLowerCase())
+        ).length
+        const interviewsScheduled = apps.filter((app: any) => 
+          app._source.stage?.toLowerCase() === 'interviewing'
+        ).length
+        
+        setApplicationStats({
+          totalApplications,
+          pendingApplications,
+          interviewsScheduled,
+          profileCompleteness: hasResume ? 85 : 50
+        })
+      }
+    } catch (error) {
+      console.error("Error fetching application stats:", error)
+    } finally {
+      setIsLoadingStats(false)
     }
   }
 
@@ -205,7 +263,44 @@ export default function CandidateDashboard() {
           </CardContent>
         </Card>
 
-       
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Applications</CardTitle>
+            <FileText className="h-4 w-4 text-purple-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {isLoadingStats ? "..." : displayProfile.totalApplications}
+            </div>
+            <p className="text-xs text-muted-foreground">Jobs applied to</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Pending Applications</CardTitle>
+            <Clock className="h-4 w-4 text-orange-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {isLoadingStats ? "..." : displayProfile.pendingApplications}
+            </div>
+            <p className="text-xs text-muted-foreground">Awaiting response</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Interviews Scheduled</CardTitle>
+            <Calendar className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">
+              {isLoadingStats ? "..." : displayProfile.interviewsScheduled}
+            </div>
+            <p className="text-xs text-muted-foreground">Active interviews</p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Job Recommendations */}

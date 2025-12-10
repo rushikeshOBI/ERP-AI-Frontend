@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 import type { UploadResult } from "./resume-upload-form"
 
@@ -23,8 +23,7 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
   const summary = data?.text_summary || data?.data?.text_summary
   const ragasScores = data?.ragas_scores
 
-  // Local display copy + editable form state
-  const [display, setDisplay] = useState<any>(s)
+  // Editable form state
   const [form, setForm] = useState({
     first_name: s.first_name || "",
     last_name: s.last_name || "",
@@ -37,7 +36,10 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
     linkedin: s.linkedin || "",
     github: s.github || "",
   })
-  const [updating, setUpdating] = useState(false)
+  const [skills, setSkills] = useState<string[]>(s.skills || [])
+  const [skillInput, setSkillInput] = useState("")
+  const [education, setEducation] = useState(s.education || [])
+  const [workExperience, setWorkExperience] = useState(s.work_experience || [])
   const [committing, setCommitting] = useState(false)
 
   // Check if this is preview mode (not yet committed)
@@ -62,6 +64,9 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
         parsed_data: {
           ...s,
           ...sanitizedForm,
+          skills: skills,
+          education: education,
+          work_experience: workExperience,
         },
         user_email: form.email,
         resume_text: data.resume_text,
@@ -126,6 +131,63 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
     }
   }
 
+  const addSkill = () => {
+    if (skillInput.trim() && !skills.includes(skillInput.trim())) {
+      setSkills([...skills, skillInput.trim()])
+      setSkillInput("")
+    }
+  }
+
+  const removeSkill = (index: number) => {
+    setSkills(skills.filter((_, i) => i !== index))
+  }
+
+  const addEducation = () => {
+    setEducation([...education, { degree: "", major: "", university: "", start_year: "", end_year: "" }])
+  }
+
+  const updateEducation = (index: number, field: string, value: string) => {
+    const updated = [...education]
+    updated[index] = { ...updated[index], [field]: value }
+    setEducation(updated)
+  }
+
+  const removeEducation = (index: number) => {
+    setEducation(education.filter((_, i) => i !== index))
+  }
+
+  const addWorkExperience = () => {
+    setWorkExperience([...workExperience, { position: "", company: "", start_date: "", end_date: "" }])
+  }
+
+  const updateWorkExperience = (index: number, field: string, value: string) => {
+    const updated = [...workExperience]
+    updated[index] = { ...updated[index], [field]: value }
+    setWorkExperience(updated)
+  }
+
+  const removeWorkExperience = (index: number) => {
+    setWorkExperience(workExperience.filter((_, i) => i !== index))
+  }
+
+  const handleReset = () => {
+    setForm({
+      first_name: s.first_name || "",
+      last_name: s.last_name || "",
+      name: s.name || "",
+      email: s.email || "",
+      phone: s.phone || "",
+      location: s.location || "",
+      job_role: s.job_role || "",
+      industry: s.industry || "",
+      linkedin: s.linkedin || "",
+      github: s.github || "",
+    })
+    setSkills(s.skills || [])
+    setEducation(s.education || [])
+    setWorkExperience(s.work_experience || [])
+  }
+
   return (
     <div className="space-y-4">
       <div className="text-sm text-muted-foreground">
@@ -145,213 +207,306 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
       </div>
 
       <Card>
-        <CardContent className="pt-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Name" value={display.name} />
-            <Field label="Email" value={display.email} />
-            <Field label="Phone" value={display.phone} />
-            <Field label="Location" value={display.location} />
-            <Field label="Role" value={display.job_role} />
-            <Field label="Industry" value={display.industry} />
-            <Field label="LinkedIn" value={display.linkedin} />
-            <Field label="GitHub" value={display.github} />
+        <CardContent className="pt-6 space-y-6">
+          {/* Personal Information */}
+          <div className="space-y-4">
+            <h3 className="text-lg font-semibold">Personal Information</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="first_name">First Name</Label>
+                <Input 
+                  id="first_name" 
+                  value={form.first_name} 
+                  onChange={(e) => setForm((p) => ({ ...p, first_name: e.target.value }))} 
+                  placeholder="Enter first name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="last_name">Last Name</Label>
+                <Input 
+                  id="last_name" 
+                  value={form.last_name} 
+                  onChange={(e) => setForm((p) => ({ ...p, last_name: e.target.value }))} 
+                  placeholder="Enter last name"
+                />
+              </div>
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="name">Full Name</Label>
+                <Input 
+                  id="name" 
+                  value={form.name} 
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} 
+                  placeholder="Enter full name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email <span className="text-red-500">*</span></Label>
+                <Input 
+                  id="email" 
+                  type="email" 
+                  value={form.email} 
+                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} 
+                  placeholder="Enter email address"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="phone">Phone</Label>
+                <Input 
+                  id="phone" 
+                  value={form.phone} 
+                  onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} 
+                  placeholder="Enter phone number"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="location">Location</Label>
+                <Input 
+                  id="location" 
+                  value={form.location} 
+                  onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))} 
+                  placeholder="City, State/Country"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="job_role">Job Role</Label>
+                <Input 
+                  id="job_role" 
+                  value={form.job_role} 
+                  onChange={(e) => setForm((p) => ({ ...p, job_role: e.target.value }))} 
+                  placeholder="e.g., Software Developer"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="industry">Industry</Label>
+                <Input 
+                  id="industry" 
+                  value={form.industry} 
+                  onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))} 
+                  placeholder="e.g., tech"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="linkedin">LinkedIn</Label>
+                <Input 
+                  id="linkedin" 
+                  value={form.linkedin} 
+                  onChange={(e) => setForm((p) => ({ ...p, linkedin: e.target.value }))} 
+                  placeholder="LinkedIn profile URL"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="github">GitHub</Label>
+                <Input 
+                  id="github" 
+                  value={form.github} 
+                  onChange={(e) => setForm((p) => ({ ...p, github: e.target.value }))} 
+                  placeholder="GitHub profile URL"
+                />
+              </div>
+            </div>
           </div>
 
-          <Separator className="my-4" />
+          <Separator />
 
-          <div className="space-y-2">
-            <div className="font-medium">Skills</div>
-            <div className="flex flex-wrap gap-2">
-              {(s.skills || []).slice(0, 24).map((skill: string, i: number) => (
-                <Badge key={i} variant="secondary">
+          {/* Skills */}
+          <div className="space-y-4">
+            <h3 className="text-lg font-semibold">Skills</h3>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {skills.map((skill, i) => (
+                <Badge key={i} variant="secondary" className="pl-3 pr-1 py-1">
                   {skill}
+                  <button
+                    onClick={() => removeSkill(i)}
+                    className="ml-2 hover:text-red-600"
+                    type="button"
+                  >
+                    ×
+                  </button>
                 </Badge>
               ))}
-              {!s.skills?.length && <span className="text-sm text-muted-foreground">—</span>}
+              {!skills.length && <span className="text-sm text-muted-foreground">No skills added yet</span>}
+            </div>
+            <div className="flex gap-2">
+              <Input 
+                value={skillInput} 
+                onChange={(e) => setSkillInput(e.target.value)}
+                onKeyPress={(e) => e.key === "Enter" && (e.preventDefault(), addSkill())}
+                placeholder="Add a skill"
+              />
+              <Button type="button" onClick={addSkill} variant="secondary">
+                Add
+              </Button>
             </div>
           </div>
 
-          <Accordion type="single" collapsible className="mt-4">
-            {/* Scores section removed - not shown to candidates */}
-            
-            <AccordionItem value="education">
-              <AccordionTrigger>Education</AccordionTrigger>
-              <AccordionContent>
-                {Array.isArray(s.education) && s.education.length > 0 ? (
-                  <ul className="list-inside list-disc space-y-1 text-sm">
-                    {s.education.map((ed: any, idx: number) => (
-                      <li key={idx}>
-                        <span className="font-medium">{ed.degree}</span>
-                        {ed.major ? `, ${ed.major}` : ""} {ed.university ? `— ${ed.university}` : ""}
-                        {ed.start_year || ed.end_year ? ` (${ed.start_year || "?"} - ${ed.end_year || "?"})` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">—</p>
-                )}
-              </AccordionContent>
-            </AccordionItem>
+          <Separator />
 
-            <AccordionItem value="work">
-              <AccordionTrigger>Work Experience</AccordionTrigger>
-              <AccordionContent>
-                {Array.isArray(s.work_experience) && s.work_experience.length > 0 ? (
-                  <ul className="list-inside list-disc space-y-1 text-sm">
-                    {s.work_experience.map((w: any, idx: number) => (
-                      <li key={idx}>
-                        <span className="font-medium">{w.position}</span>
-                        {w.company ? ` @ ${w.company}` : ""}{" "}
-                        {w.start_date || w.end_date ? `(${w.start_date || "?"} - ${w.end_date || "Present"})` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-muted-foreground">—</p>
-                )}
-              </AccordionContent>
-            </AccordionItem>
-
-            {/* <AccordionItem value="raw">
-              <AccordionTrigger>Raw JSON</AccordionTrigger>
-              <AccordionContent>
-                <pre className="max-h-96 overflow-auto rounded-md bg-secondary/20 p-3 text-xs leading-5 text-foreground">
-                  {JSON.stringify(data, null, 2)}
-                </pre>
-              </AccordionContent>
-            </AccordionItem> */}
-          </Accordion>
-
-          <Separator className="my-4" />
-
-          {/* Editable details form so users can cross-check and update before confirming */}
-          <div className="space-y-4 bg-secondary/20 rounded-md p-3">
-            <div className="text-sm font-medium">Edit Details</div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="f-name">First Name</Label>
-                <Input id="f-name" value={form.first_name} onChange={(e) => setForm((p) => ({ ...p, first_name: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="l-name">Last Name</Label>
-                <Input id="l-name" value={form.last_name} onChange={(e) => setForm((p) => ({ ...p, last_name: e.target.value }))} />
-              </div>
-              <div className="space-y-1 md:col-span-2">
-                <Label htmlFor="name">Full Name</Label>
-                <Input id="name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="email">Email (required)</Label>
-                <Input id="email" type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="phone">Phone</Label>
-                <Input id="phone" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="location">Location</Label>
-                <Input id="location" value={form.location} onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="role">Job Role</Label>
-                <Input id="role" value={form.job_role} onChange={(e) => setForm((p) => ({ ...p, job_role: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="industry">Industry</Label>
-                <Input id="industry" value={form.industry} onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="linkedin">LinkedIn</Label>
-                <Input id="linkedin" value={form.linkedin} onChange={(e) => setForm((p) => ({ ...p, linkedin: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="github">GitHub</Label>
-                <Input id="github" value={form.github} onChange={(e) => setForm((p) => ({ ...p, github: e.target.value }))} />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setForm({
-                  first_name: display.first_name || "",
-                  last_name: display.last_name || "",
-                  name: display.name || "",
-                  email: display.email || "",
-                  phone: display.phone || "",
-                  location: display.location || "",
-                  job_role: display.job_role || "",
-                  industry: display.industry || "",
-                  linkedin: display.linkedin || "",
-                  github: display.github || "",
-                })}
-                disabled={updating}
-              >
-                Reset Changes
+          {/* Education */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Education</h3>
+              <Button type="button" onClick={addEducation} variant="outline" size="sm">
+                + Add Education
               </Button>
-              {!isPreview && data.resume_id && (
-                <Button
-                  onClick={async () => {
-                    if (!form.email) {
-                      toast({ title: "Email is required", variant: "destructive" })
-                      return
-                    }
-                    // Build minimal diff payload, but always include required email
-                    const diff: Record<string, any> = {}
-                    Object.entries(form).forEach(([k, v]) => {
-                      if ((display as any)?.[k] !== v) diff[k] = v
-                    })
-                    diff.email = form.email
-                    if (Object.keys(diff).length === 1) {
-                      toast({ title: "No changes to update" })
-                      return
-                    }
-
-                    setUpdating(true)
-                    try {
-                      const res = await fetch(`/api/update-resume/${encodeURIComponent(data.resume_id)}`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(diff),
-                      })
-                      const payload = await res.json().catch(() => ({}))
-                      if (!res.ok) throw new Error(payload?.error || "Failed to update resume")
-                      setDisplay((prev: any) => ({ ...prev, ...diff }))
-                      toast({ title: "Resume updated successfully" })
-                    } catch (e: any) {
-                      toast({ title: "Update failed", description: e?.message, variant: "destructive" })
-                    } finally {
-                      setUpdating(false)
-                    }
-                  }}
-                  disabled={updating || committing}
-                >
-                  {updating ? "Updating…" : "Save Updates"}
-                </Button>
-              )}
-              {isPreview ? (
-                <Button
-                  onClick={handleCommit}
-                  disabled={committing || !form.email}
-                >
-                  {committing ? "Committing…" : "Commit Resume"}
-                </Button>
-              ) : (
-                <Button variant="outline" onClick={onConfirm} disabled={updating || committing}>
-                  Confirm
-                </Button>
-              )}
             </div>
+            {education.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No education entries yet</p>
+            ) : (
+              <div className="space-y-4">
+                {education.map((edu: any, idx: number) => (
+                  <div key={idx} className="border rounded-lg p-4 space-y-3 relative">
+                    <button
+                      onClick={() => removeEducation(idx)}
+                      className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                      type="button"
+                    >
+                      Remove
+                    </button>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label>Degree</Label>
+                        <Input 
+                          value={edu.degree || ""} 
+                          onChange={(e) => updateEducation(idx, "degree", e.target.value)}
+                          placeholder="e.g., Bachelor of Science"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Major</Label>
+                        <Input 
+                          value={edu.major || ""} 
+                          onChange={(e) => updateEducation(idx, "major", e.target.value)}
+                          placeholder="e.g., Computer Science"
+                        />
+                      </div>
+                      <div className="space-y-2 md:col-span-2">
+                        <Label>University</Label>
+                        <Input 
+                          value={edu.university || ""} 
+                          onChange={(e) => updateEducation(idx, "university", e.target.value)}
+                          placeholder="University name"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Start Year</Label>
+                        <Input 
+                          value={edu.start_year || ""} 
+                          onChange={(e) => updateEducation(idx, "start_year", e.target.value)}
+                          placeholder="e.g., 2018"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>End Year</Label>
+                        <Input 
+                          value={edu.end_year || ""} 
+                          onChange={(e) => updateEducation(idx, "end_year", e.target.value)}
+                          placeholder="e.g., 2022 or Expected"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
+          {/* Work Experience */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold">Work Experience</h3>
+              <Button type="button" onClick={addWorkExperience} variant="outline" size="sm">
+                + Add Experience
+              </Button>
+            </div>
+            {workExperience.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No work experience entries yet</p>
+            ) : (
+              <div className="space-y-4">
+                {workExperience.map((work: any, idx: number) => (
+                  <div key={idx} className="border rounded-lg p-4 space-y-3 relative">
+                    <button
+                      onClick={() => removeWorkExperience(idx)}
+                      className="absolute top-2 right-2 text-red-500 hover:text-red-700"
+                      type="button"
+                    >
+                      Remove
+                    </button>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label>Position</Label>
+                        <Input 
+                          value={work.position || ""} 
+                          onChange={(e) => updateWorkExperience(idx, "position", e.target.value)}
+                          placeholder="e.g., Software Engineer"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Company</Label>
+                        <Input 
+                          value={work.company || ""} 
+                          onChange={(e) => updateWorkExperience(idx, "company", e.target.value)}
+                          placeholder="Company name"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Start Date</Label>
+                        <Input 
+                          value={work.start_date || ""} 
+                          onChange={(e) => updateWorkExperience(idx, "start_date", e.target.value)}
+                          placeholder="e.g., Jan 2020"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>End Date</Label>
+                        <Input 
+                          value={work.end_date || ""} 
+                          onChange={(e) => updateWorkExperience(idx, "end_date", e.target.value)}
+                          placeholder="e.g., Dec 2022 or Present"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
+          {/* Action Buttons */}
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              onClick={handleReset}
+              disabled={committing}
+            >
+              Reset Changes
+            </Button>
+            {isPreview ? (
+              <Button
+                onClick={handleCommit}
+                disabled={committing || !form.email}
+              >
+                {committing ? "Committing…" : "Commit Resume"}
+              </Button>
+            ) : (
+              <Button onClick={onConfirm} disabled={committing}>
+                Confirm
+              </Button>
+            )}
           </div>
 
           {typeof summary?.character_count === "number" && (
-            <p className="mt-2 text-xs text-muted-foreground">Summary character count: {summary.character_count}</p>
+            <p className="text-xs text-muted-foreground">Summary character count: {summary.character_count}</p>
           )}
           {data.processing_time && (
-            <p className="mt-2 text-xs text-muted-foreground">Processing time: {data.processing_time.toFixed(2)}s</p>
+            <p className="text-xs text-muted-foreground">Processing time: {data.processing_time.toFixed(2)}s</p>
           )}
           {ragasScores && (
-            <details className="mt-2 text-xs text-muted-foreground">
+            <details className="text-xs text-muted-foreground">
               <summary className="cursor-pointer hover:text-foreground">RAGAS Evaluation Scores</summary>
               <pre className="mt-2 p-2 bg-secondary/20 rounded text-xs overflow-auto">
                 {JSON.stringify(ragasScores, null, 2)}
@@ -364,11 +519,3 @@ export default function ReviewPanel({ data, onConfirm }: Props) {
   )
 }
 
-function Field({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="truncate text-sm text-foreground">{value || "—"}</div>
-    </div>
-  )
-}

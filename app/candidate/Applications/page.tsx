@@ -1,11 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useSession } from "next-auth/react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useToast } from "@/hooks/use-toast"
 import { 
   Search,
   MapPin,
@@ -125,14 +127,170 @@ const applications = [
   }
 ]
 
+interface ApplicationData {
+  _id: string
+  _source: {
+    candidate_id: string
+    job_id: string
+    stage: string
+    source: string
+    geography: string
+    sla_status: string
+    applied_at: string
+  }
+}
+
 export default function ApplicationsPage() {
+  const { data: session } = useSession()
+  const { toast } = useToast()
+  const [applications, setApplications] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [candidateId, setCandidateId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedStatus, setSelectedStatus] = useState("all")
   const [sortBy, setSortBy] = useState("recent")
+  const userEmail = session?.user?.email
+
+  // Fetch candidate ID
+  useEffect(() => {
+    if (userEmail) {
+      fetchCandidateId()
+    }
+  }, [userEmail])
+
+  // Fetch applications when candidate ID is available
+  useEffect(() => {
+    if (candidateId) {
+      fetchApplications()
+    }
+  }, [candidateId])
+
+  const fetchCandidateId = async () => {
+    try {
+      // Use resume_id as candidate_id
+      const response = await fetch(`/api/candidate/resume-id?email=${encodeURIComponent(userEmail!)}`)
+      const data = await response.json()
+      if (response.ok && data.resume_id) {
+        setCandidateId(data.resume_id) // resume_id is the same as candidate_id
+      } else {
+        setIsLoading(false)
+      }
+    } catch (error) {
+      console.error("Error fetching candidate ID:", error)
+      setIsLoading(false)
+    }
+  }
+
+  const fetchApplications = async () => {
+    try {
+      setIsLoading(true)
+      const response = await fetch(`/api/get-job-applications-by-candidate/${candidateId}`)
+      const data = await response.json()
+      
+      if (response.ok && data.applications) {
+        // Transform backend data to frontend format
+        const transformedApplications = data.applications.map((app: ApplicationData) => ({
+          id: app._id,
+          applicationId: app._id,
+          jobTitle: `Job ${app._source.job_id}`, // You might want to fetch job details separately
+          company: "Company Name", // Fetch from job details if needed
+          location: app._source.geography,
+          appliedDate: new Date(app._source.applied_at).toISOString().split('T')[0],
+          status: mapStageToStatus(app._source.stage),
+          statusColor: getStatusColor(app._source.stage),
+          lastUpdate: new Date(app._source.applied_at).toISOString().split('T')[0],
+          notes: getStatusNote(app._source.stage, app._source.sla_status),
+          salary: "Competitive",
+          type: "Full-time",
+          remote: true,
+          nextStep: getNextStep(app._source.stage),
+          progress: getProgress(app._source.stage),
+          stage: app._source.stage,
+          slaStatus: app._source.sla_status,
+          source: app._source.source,
+          jobId: app._source.job_id
+        }))
+        setApplications(transformedApplications)
+      } else {
+        setApplications([])
+      }
+    } catch (error) {
+      console.error("Error fetching applications:", error)
+      toast({
+        title: "Error",
+        description: "Failed to load your applications. Please try again.",
+        variant: "destructive"
+      })
+      setApplications([])
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const mapStageToStatus = (stage: string): string => {
+    const stageMap: Record<string, string> = {
+      'applied': 'Waiting for Response',
+      'screening': 'Under Review',
+      'interviewing': 'Interview Scheduled',
+      'offer': 'Accepted',
+      'rejected': 'Rejected',
+      'withdrawn': 'Withdrawn'
+    }
+    return stageMap[stage.toLowerCase()] || 'Under Review'
+  }
+
+  const getStatusColor = (stage: string): string => {
+    const colorMap: Record<string, string> = {
+      'applied': 'bg-yellow-100 text-yellow-800',
+      'screening': 'bg-blue-100 text-blue-800',
+      'interviewing': 'bg-green-100 text-green-800',
+      'offer': 'bg-green-100 text-green-800',
+      'rejected': 'bg-red-100 text-red-800',
+      'withdrawn': 'bg-gray-100 text-gray-800'
+    }
+    return colorMap[stage.toLowerCase()] || 'bg-blue-100 text-blue-800'
+  }
+
+  const getStatusNote = (stage: string, slaStatus: string): string => {
+    const notes: Record<string, string> = {
+      'applied': 'Your application has been submitted successfully.',
+      'screening': 'Your application is being reviewed by the hiring team.',
+      'interviewing': 'Interview in progress. Good luck!',
+      'offer': 'Congratulations! You have received an offer.',
+      'rejected': 'Thank you for your interest. We\'ve moved forward with another candidate.',
+      'withdrawn': 'Application withdrawn.'
+    }
+    const note = notes[stage.toLowerCase()] || 'Application in progress.'
+    return slaStatus === 'delayed' ? `${note} (Action required)` : note
+  }
+
+  const getNextStep = (stage: string): string => {
+    const nextSteps: Record<string, string> = {
+      'applied': 'Initial Review',
+      'screening': 'Technical Screening',
+      'interviewing': 'Interview Round',
+      'offer': 'Offer Letter',
+      'rejected': 'Application Closed',
+      'withdrawn': 'Application Closed'
+    }
+    return nextSteps[stage.toLowerCase()] || 'In Progress'
+  }
+
+  const getProgress = (stage: string): number => {
+    const progressMap: Record<string, number> = {
+      'applied': 20,
+      'screening': 40,
+      'interviewing': 70,
+      'offer': 100,
+      'rejected': 0,
+      'withdrawn': 0
+    }
+    return progressMap[stage.toLowerCase()] || 20
+  }
 
   const filteredApplications = applications.filter(app => {
-    const matchesSearch = app.jobTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         app.company.toLowerCase().includes(searchQuery.toLowerCase())
+    const matchesSearch = app.jobTitle?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         app.company?.toLowerCase().includes(searchQuery.toLowerCase())
     const matchesStatus = selectedStatus === "all" || app.status === selectedStatus
     return matchesSearch && matchesStatus
   }).sort((a, b) => {
@@ -306,7 +464,18 @@ export default function ApplicationsPage() {
         </CardContent>
       </Card>
 
+      {/* Loading State */}
+      {isLoading && (
+        <Card>
+          <CardContent className="p-12 text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-gray-600">Loading your applications...</p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Applications List */}
+      {!isLoading && (
       <div className="space-y-4">
         {filteredApplications.map((application) => (
           <Card key={application.id} className="hover:shadow-md transition-shadow">
@@ -409,8 +578,12 @@ export default function ApplicationsPage() {
                   : "You haven't applied to any jobs yet"}
               </p>
               <Button onClick={() => {
-                setSearchQuery("")
-                setSelectedStatus("all")
+                if (searchQuery || selectedStatus !== "all") {
+                  setSearchQuery("")
+                  setSelectedStatus("all")
+                } else {
+                  window.location.href = "/candidate/browse-jobs"
+                }
               }}>
                 {searchQuery || selectedStatus !== "all" ? "Clear Filters" : "Browse Jobs"}
               </Button>
@@ -418,6 +591,7 @@ export default function ApplicationsPage() {
           </Card>
         )}
       </div>
+      )}
     </div>
   )
 }
